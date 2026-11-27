@@ -64,6 +64,10 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
         CargarBoletoCommand = new RelayCommand(CargarBoleto,
             () => SelectedItem is { } r && _servicio.PuedeCargarBoleto(r) && _solicitudes.PuedeIntentar(Permisos.Remesas.Recepcion));
 
+        // Consultar el boleto no pide permiso: quien ve la remesa puede leer su papel, mismo
+        // criterio que la ficha de un evento en Seguimiento.
+        VerBoletoCommand = new RelayCommand(VerBoleto, () => SelectedItem is not null);
+
         CambiarFiltroEstadoCommand = new RelayCommand<string>(filtro =>
         {
             _filtroEstado = filtro;
@@ -76,6 +80,7 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
     public ICommand ConfirmarCommand { get; }
     public ICommand AnularCommand { get; }
     public ICommand CargarBoletoCommand { get; }
+    public ICommand VerBoletoCommand { get; }
     public ICommand CambiarFiltroEstadoCommand { get; }
 
     protected override string ModuloPermiso => "Remesas";
@@ -174,6 +179,25 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
 
         Aplicar(() => _servicio.RegistrarBoleto(remesa, editor.Llegada, editor.PesoBrutoT, editor.TaraT,
                                                 editor.Boleto));
+    }
+
+    /// <summary>
+    /// Doble clic sobre la fila: la ficha del boleto tal como lo emitió el central, de solo
+    /// lectura. Antes solo se veía entrando al seguimiento de la remesa, que es más incómodo.
+    /// </summary>
+    private void VerBoleto()
+    {
+        if (SelectedItem is not { } remesa)
+            return;
+
+        if (remesa.Boleto is null)
+        {
+            _dialogos.Informar("Boleto del central",
+                $"La remesa Nº {remesa.Id} todavía no tiene boleto cargado.");
+            return;
+        }
+
+        _dialogos.MostrarEditor(new DetalleBoletoViewModel(remesa));
     }
 
     /// <summary>

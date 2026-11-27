@@ -36,6 +36,15 @@ public sealed class BoletoCentralEditorViewModel : CrudEditorViewModelBase
 {
     private const string FormatoHora = @"hh\:mm";
 
+    // Lo que el central descuenta en cada boleto, siempre igual: se precargan para no teclearlos
+    // en cada remesa. Siguen siendo editables — si el papel de un día trae otro monto, manda el papel.
+    // Transporte no tiene valor habitual: cambia con la distancia de cada finca.
+    private const decimal DescuentoCorteHabitual = 8.28m;
+    private const decimal DescuentoAlzaEmpujeHabitual = 1.09m;
+    private const decimal DescuentoAdministracionHabitual = 0.32m;
+    private const decimal DescuentoRuralHabitual = 0.30m;
+    private const decimal DescuentoInvestigacionHabitual = 0.20m;
+
     private readonly Remesa _remesa;
     private readonly TarifaService _tarifas;
 
@@ -44,6 +53,11 @@ public sealed class BoletoCentralEditorViewModel : CrudEditorViewModelBase
         _remesa = remesa;
         _tarifas = tarifas;
         LlegadaFecha = remesa.FinCarga.Date;
+        _descuentoCorteTexto = FormatoMonto(DescuentoCorteHabitual);
+        _descuentoAlzaEmpujeTexto = FormatoMonto(DescuentoAlzaEmpujeHabitual);
+        _descuentoAdministracionTexto = FormatoMonto(DescuentoAdministracionHabitual);
+        _descuentoRuralTexto = FormatoMonto(DescuentoRuralHabitual);
+        _descuentoInvestigacionTexto = FormatoMonto(DescuentoInvestigacionHabitual);
     }
 
     public override string Titulo => $"Boleto del central · Remesa Nº {_remesa.Id}";
@@ -271,6 +285,9 @@ public sealed class BoletoCentralEditorViewModel : CrudEditorViewModelBase
 
     /// <summary>Un campo de monto vacío es un cero: el boleto no siempre trae todos los conceptos.</summary>
     private static decimal Monto(string texto) => TryNumero(texto, out var valor) ? valor : 0m;
+
+    /// <summary>Con la cultura actual, para que lo precargado lo relea <see cref="TryNumero"/> tal cual.</summary>
+    private static string FormatoMonto(decimal monto) => monto.ToString("N2", CultureInfo.CurrentCulture);
 
     /// <summary>Un campo de calidad vacío es "no lo dice el boleto", que no es lo mismo que cero.</summary>
     private static decimal? Calidad(string texto) =>

@@ -398,6 +398,18 @@ tara). Las dos puntas cambiaron:
   muestra por qué no se puede comparar y el boleto se registra igual.
 - **La calidad es informativa**: el cobro sigue siendo tarifa × toneladas netas. Se captura desde
   ya para que el día que el socio defina la fórmula del ATR los datos estén desde el principio.
+- **Los descuentos habituales vienen precargados** (2026-11-27): Corte 8,28 · Alza y empuje 1,09 ·
+  Administración 0,32 · Rural 0,30 · Investigación 0,20, constantes en
+  `BoletoCentralEditorViewModel` porque el central los repite en cada boleto. Son una precarga,
+  no un valor bloqueado: el campo sigue editable y manda lo que diga el papel. Transporte queda
+  vacío a propósito — cambia con la distancia de cada finca.
+- **El boleto cargado se consulta con doble clic en la fila** (2026-11-27): abre
+  `DetalleBoletoViewModel`, una ficha de solo lectura con estructura de factura (pesaje, calidad,
+  caña entregada, descuentos renglón a renglón, total y valor líquido) — antes solo se veía
+  entrando al seguimiento de la remesa. El gesto lo traduce el code-behind de
+  `RegistroOperacionView` (WPF no enlaza el doble clic a un comando) y lo que se abre lo decide
+  `VerBoletoCommand`: sin boleto cargado, informa en vez de abrir. No pide permiso, mismo criterio
+  que la ficha de un evento en Seguimiento.
 - **Finanzas · Cuentas por Cobrar enseña dos padrones** (pestañas, como Cuentas por Pagar): las
   facturas y **las remesas cerradas que esperan factura**, con lo que dice el tarifario, lo que
   dice el boleto y la diferencia. Antes esas remesas solo existían dentro del diálogo de generar y
@@ -852,6 +864,9 @@ tiene un método `Editar` que valide `Zafra.Editar`.
    (ver "Lubricante en litros" más arriba): filas con el mismo Marca+Clase+Grado que antes se
    distinguían por Presentación. Un vistazo rápido a la base local de desarrollo (2026-08-31)
    encontró al menos dos pares en ese estado.
+8. **Hacer descubrible la ficha del boleto** (2026-11-27): hoy se abre solo con doble clic en la
+   fila de Registro de Operación, un gesto que nadie adivina. Agregar un botón "Ver boleto" a la
+   barra de herramientas que ejecute el mismo `VerBoletoCommand`.
 
 El catálogo completo de permisos está en `Services/Permisos.cs` (98 acciones, más 21 de navegación
 derivadas del catálogo de módulos = 119) y el reparto por rol en
