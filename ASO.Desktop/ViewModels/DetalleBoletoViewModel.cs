@@ -5,9 +5,17 @@ using ASO.Desktop.Models;
 
 namespace ASO.Desktop.ViewModels;
 
-/// <summary>Un renglón de la ficha: el concepto y su monto ya formateado.</summary>
-public sealed record ConceptoBoleto(string Concepto, decimal Monto)
+/// <summary>
+/// Un renglón de la ficha: el concepto, la tarifa por tonelada que declara el boleto y lo que
+/// da al multiplicarla por las toneladas netas de la remesa. El boleto no trae montos: trae
+/// tarifas, y lo que se cobra por cada concepto es tarifa × caña neta.
+/// </summary>
+public sealed record ConceptoBoleto(string Concepto, decimal Tarifa, decimal Toneladas)
 {
+    public decimal Monto => Tarifa * Toneladas;
+
+    public string DetalleTexto => $"{Tarifa:N2} × {Toneladas:N2} t";
+
     public string MontoTexto => Monto.ToString("N2", CultureInfo.CurrentCulture);
 }
 
@@ -29,18 +37,28 @@ public sealed class DetalleBoletoViewModel : CrudEditorViewModelBase
         _remesa = remesa;
         _boleto = remesa.Boleto ?? new BoletoCentral();
 
+        var neto = remesa.PesoNetoT ?? 0m;
+
         // Solo los descuentos que el papel trae: un renglón en 0,00 es ruido en una factura.
-        Conceptos = [.. new (string Concepto, decimal Monto)[]
+        // Los de servicio van aparte porque son los que suman el total que se le cobra al central
+        // — Administración incluida, por decisión del cliente (2026-11-30).
+        Servicios = [.. new (string Concepto, decimal Tarifa)[]
         {
             ("Corte", _boleto.DescuentoCorte),
             ("Alza y empuje", _boleto.DescuentoAlzaEmpuje),
             ("Transporte", _boleto.DescuentoTransporte),
-            ("Administración", _boleto.DescuentoAdministracion),
+            ("Administración", _boleto.DescuentoAdministracion)
+        }
+        .Where(d => d.Tarifa != 0m)
+        .Select(d => new ConceptoBoleto(d.Concepto, d.Tarifa, neto))];
+
+        OtrosDescuentos = [.. new (string Concepto, decimal Tarifa)[]
+        {
             ("Rural", _boleto.DescuentoRural),
             ("Investigación", _boleto.DescuentoInvestigacion)
         }
-        .Where(d => d.Monto != 0m)
-        .Select(d => new ConceptoBoleto(d.Concepto, d.Monto))];
+        .Where(d => d.Tarifa != 0m)
+        .Select(d => new ConceptoBoleto(d.Concepto, d.Tarifa, neto))];
     }
 
     public override string Titulo => _boleto.Numero.Length == 0
@@ -77,11 +95,16 @@ public sealed class DetalleBoletoViewModel : CrudEditorViewModelBase
 
     public string CanaEntregadaTexto => Monto(_boleto.MontoCanaEntregada);
 
-    public IReadOnlyList<ConceptoBoleto> Conceptos { get; }
+    public IReadOnlyList<ConceptoBoleto> Servicios { get; }
 
-    public bool HayDescuentos => Conceptos.Count > 0;
+    public IReadOnlyList<ConceptoBoleto> OtrosDescuentos { get; }
 
-    public string TotalDescuentosTexto => Monto(_boleto.TotalDescuentos);
+    public bool HayServicios => Servicios.Count > 0;
+
+    public bool HayOtrosDescuentos => OtrosDescuentos.Count > 0;
+
+    /// <summary>Lo que se le cobra al central por el servicio: la suma de cada tarifa × caña neta.</summary>
+    public string TotalServicioTexto => Monto(Servicios.Sum(c => c.Monto));
 
     public string ValorLiquidoTexto => Monto(_boleto.ValorLiquido);
 

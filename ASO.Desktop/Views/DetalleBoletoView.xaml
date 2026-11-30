@@ -7,7 +7,8 @@
              d:DesignWidth="520">
 
   <!-- Ficha de solo lectura con estructura de factura: encabezado, pesaje, calidad y los montos
-       como renglones con el valor a la derecha, cerrando con el total y el valor líquido. -->
+       como renglones con el valor a la derecha. Cada descuento se muestra como tarifa × caña
+       neta, los de servicio suman el total que se le cobra al central, y cierra el valor líquido. -->
   <ScrollViewer MaxHeight="480" VerticalScrollBarVisibility="Auto">
     <StackPanel>
 
@@ -65,38 +66,72 @@
                    Foreground="{DynamicResource TextPrimaryBrush}" />
       </Grid>
 
-      <TextBlock Text="Descuentos" Style="{StaticResource FormLabelStyle}"
-                 Visibility="{Binding HayDescuentos, Converter={StaticResource BoolToVis}}" />
+      <TextBlock Text="Cobro del servicio" Style="{StaticResource FormLabelStyle}"
+                 Visibility="{Binding HayServicios, Converter={StaticResource BoolToVis}}" />
 
-      <ItemsControl ItemsSource="{Binding Conceptos}" Margin="0,4,0,0">
+      <!-- Cada renglón: concepto, la tarifa por tonelada que declara el boleto aplicada a la
+           caña neta, y el monto que da. La suma de los de servicio es lo que se le cobra al central. -->
+      <ItemsControl ItemsSource="{Binding Servicios}" Margin="0,4,0,0">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
             <Grid Margin="0,3">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <TextBlock Grid.Column="0" Text="{Binding Concepto}" FontSize="{StaticResource FsBody}"
                          Margin="12,0,0,0" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <TextBlock Grid.Column="1" Text="{Binding MontoTexto}" HorizontalAlignment="Right"
-                         FontSize="{StaticResource FsBody}"
+              <TextBlock Grid.Column="1" Text="{Binding DetalleTexto}" HorizontalAlignment="Right"
+                         Margin="0,0,16,0" FontSize="{StaticResource FsCaption}"
+                         Foreground="{DynamicResource TextMutedBrush}" />
+              <TextBlock Grid.Column="2" Text="{Binding MontoTexto}" HorizontalAlignment="Right"
+                         MinWidth="72" FontSize="{StaticResource FsBody}"
                          Foreground="{DynamicResource TextSecondaryBrush}" />
             </Grid>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
 
-      <Grid Margin="0,8,0,0">
+      <Grid Margin="0,8,0,0"
+            Visibility="{Binding HayServicios, Converter={StaticResource BoolToVis}}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <TextBlock Grid.Column="0" Text="Total descuentos" FontSize="{StaticResource FsBody}"
-                   Foreground="{DynamicResource TextSecondaryBrush}" />
-        <TextBlock Grid.Column="1" Text="{Binding TotalDescuentosTexto}" HorizontalAlignment="Right"
-                   FontSize="{StaticResource FsBody}"
-                   Foreground="{DynamicResource TextSecondaryBrush}" />
+        <TextBlock Grid.Column="0" Text="Total servicio" FontSize="{StaticResource FsBody}"
+                   FontWeight="{StaticResource FwMedium}"
+                   Foreground="{DynamicResource TextPrimaryBrush}" />
+        <TextBlock Grid.Column="1" Text="{Binding TotalServicioTexto}" HorizontalAlignment="Right"
+                   MinWidth="72" FontSize="{StaticResource FsBody}"
+                   FontWeight="{StaticResource FwMedium}"
+                   Foreground="{DynamicResource TextPrimaryBrush}" />
       </Grid>
+
+      <TextBlock Text="Otros descuentos" Style="{StaticResource FormLabelStyle}" Margin="0,12,0,0"
+                 Visibility="{Binding HayOtrosDescuentos, Converter={StaticResource BoolToVis}}" />
+
+      <ItemsControl ItemsSource="{Binding OtrosDescuentos}" Margin="0,4,0,0">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Grid Margin="0,3">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="{Binding Concepto}" FontSize="{StaticResource FsBody}"
+                         Margin="12,0,0,0" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Grid.Column="1" Text="{Binding DetalleTexto}" HorizontalAlignment="Right"
+                         Margin="0,0,16,0" FontSize="{StaticResource FsCaption}"
+                         Foreground="{DynamicResource TextMutedBrush}" />
+              <TextBlock Grid.Column="2" Text="{Binding MontoTexto}" HorizontalAlignment="Right"
+                         MinWidth="72" FontSize="{StaticResource FsBody}"
+                         Foreground="{DynamicResource TextSecondaryBrush}" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
 
       <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
               Margin="0,12,0,12" />

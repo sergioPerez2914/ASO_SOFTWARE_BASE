@@ -29,7 +29,7 @@ public static class MatrizPermisos
     /// los modulos fijados (Inicio, Peticiones, Administracion, Configuracion) y todos los
     /// submodulos.
     ///
-    /// Los cinco modulos del negocio NO entran: su visibilidad la deciden sus submodulos
+    /// Los módulos del negocio NO entran: su visibilidad la deciden sus submódulos
     /// (ver <see cref="NavegacionPermitida"/>), asi que "Ver.Finanzas" no se lee nunca.
     /// Ofrecerlo en el desplegable de ajustes solo serviria para que alguien lo conceda y no
     /// pase nada.

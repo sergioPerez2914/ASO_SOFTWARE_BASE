@@ -300,6 +300,7 @@ public class AsoDbContext : DbContext
                 boleto.Property(b => b.ValorLiquido).HasColumnType("decimal(18,2)");
 
                 boleto.Ignore(b => b.TotalDescuentos);
+                boleto.Ignore(b => b.DescuentosTarifados);
                 boleto.Ignore(b => b.DescuentosDeServicio);
                 boleto.Ignore(b => b.NumeroTexto);
                 boleto.Ignore(b => b.CalidadTexto);

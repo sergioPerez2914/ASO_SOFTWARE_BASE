@@ -51,6 +51,9 @@ public static class Iconos
     public const string Tarifas =          "\ue478";     // tag
     public const string Banco =            "\ue0b4";     // bank
 
+    public const string Reportes =         "\ue150";     // chart-bar
+    public const string CobroServicio =    "\ue156";     // chart-line-up
+
     public const string Administracion =   "\ue40c";     // shield-check
     public const string Configuracion =    "\ue270";     // gear
 

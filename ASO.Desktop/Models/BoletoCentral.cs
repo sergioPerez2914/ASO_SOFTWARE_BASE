@@ -55,8 +55,18 @@ public class BoletoCentral
         DescuentoCorte + DescuentoAlzaEmpuje + DescuentoTransporte
         + DescuentoAdministracion + DescuentoRural + DescuentoInvestigacion;
 
-    /// <summary>Los tres descuentos que tienen contraparte en el tarifario de la app.</summary>
-    public decimal DescuentosDeServicio => DescuentoCorte + DescuentoAlzaEmpuje + DescuentoTransporte;
+    /// <summary>
+    /// Los tres descuentos con contraparte en el tarifario de la app. Son lo único comparable
+    /// contra él: Administración no tiene tarifa, así que incluirla en una comparación la
+    /// mostraría como diferencia permanente que no es un reclamo.
+    /// </summary>
+    public decimal DescuentosTarifados => DescuentoCorte + DescuentoAlzaEmpuje + DescuentoTransporte;
+
+    /// <summary>
+    /// Los descuentos que suman el cobro del servicio: los tres con contraparte en el tarifario
+    /// más Administración, que el cliente cobra como parte del servicio (2026-11-30).
+    /// </summary>
+    public decimal DescuentosDeServicio => DescuentosTarifados + DescuentoAdministracion;
 
     public string NumeroTexto => Numero.Length == 0 ? "(sin número)" : Numero;
 

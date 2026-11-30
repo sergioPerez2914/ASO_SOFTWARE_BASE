@@ -189,6 +189,7 @@ public partial class MainWindow : Window
             ["Finanzas.CuentasPorCobrar"] = (m, s) => new CuentasPorCobrarViewModel(m, s),
             ["Finanzas.CuentasPorPagar"] = (m, s) => new CuentasPorPagarViewModel(m, s),
             ["Finanzas.Banco"] = (m, s) => new BancoViewModel(m, s),
+            ["Reportes.CobroServicio"] = (m, s) => new CobroServicioViewModel(m, s),
         };
 
     private object CrearVistaModulo(Modulo modulo)

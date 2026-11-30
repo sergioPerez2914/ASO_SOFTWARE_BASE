@@ -41,6 +41,10 @@
     <views:ProductoView />
   </DataTemplate>
 
+  <DataTemplate DataType="{x:Type vm:CobroServicioViewModel}">
+    <views:CobroServicioView />
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type vm:EmpleadosViewModel}">
     <views:EmpleadosView />
   </DataTemplate>

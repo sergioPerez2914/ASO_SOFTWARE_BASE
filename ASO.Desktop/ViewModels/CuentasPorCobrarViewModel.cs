@@ -13,9 +13,12 @@ namespace ASO.Desktop.ViewModels;
 /// <summary>
 /// Una remesa cerrada que todavía no está en ninguna factura: plata por cobrar esperando.
 ///
-/// Trae al lado lo que el central reconoció pagar en su boleto y lo que sale del tarifario, que
-/// es la comparación que se vio al cerrarla. Aquí sirve para otra cosa: ver de un vistazo si el
-/// lote que se va a facturar arrastra alguna diferencia sin reclamar.
+/// Trae al lado lo que el central reconoció pagar en su boleto y lo que sale del tarifario.
+/// Los descuentos del boleto son tarifas por tonelada, así que "Según boleto" es
+/// <c>DescuentosDeServicio × neto</c> — la misma cifra que el Total servicio de Reportes ·
+/// Cobro por Servicio. La DIFERENCIA se calcula solo con los tres descuentos tarifados
+/// (<see cref="BoletoCentral.DescuentosTarifados"/>): Administración no tiene tarifa con la
+/// cual compararla, y sumarla haría que toda fila mostrara una diferencia que no es reclamo.
 /// </summary>
 public sealed class RemesaPorFacturar
 {
@@ -36,11 +39,13 @@ public sealed class RemesaPorFacturar
     public string ToneladasTexto => (Remesa.PesoNetoT ?? 0m).ToString("N2", CultureInfo.CurrentCulture);
 
     public string CobroEstimadoTexto => Texto(_cobroEstimado);
-    public string DeclaradoTexto => Texto(Remesa.Boleto?.DescuentosDeServicio);
+    public string DeclaradoTexto => Texto(Remesa.Boleto is { } b
+        ? b.DescuentosDeServicio * (Remesa.PesoNetoT ?? 0m)
+        : null);
 
     private decimal? Diferencia =>
         _cobroEstimado is { } estimado && Remesa.Boleto is { } boleto
-            ? boleto.DescuentosDeServicio - estimado
+            ? boleto.DescuentosTarifados * (Remesa.PesoNetoT ?? 0m) - estimado
             : null;
 
     public string DiferenciaTexto => Diferencia is { } d

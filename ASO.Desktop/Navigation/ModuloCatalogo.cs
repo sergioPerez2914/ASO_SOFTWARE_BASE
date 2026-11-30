@@ -26,7 +26,7 @@ public sealed record Modulo(
 }
 
 /// <summary>
-/// Fuente única de la estructura de navegación: cinco módulos, cada uno con sus submódulos.
+/// Fuente única de la estructura de navegación: seis módulos, cada uno con sus submódulos.
 /// El sidebar, el lanzador de inicio, los dashboards y el enrutado de MainWindow leen de aquí,
 /// así que agregar o renombrar un submódulo se hace en un solo lugar.
 /// Los iconos salen de <see cref="Iconos"/> (fuente Phosphor).
@@ -36,7 +36,7 @@ public static class ModuloCatalogo
     public static Modulo Inicio { get; } = new(
         "Inicio",
         "Inicio",
-        "Punto de entrada a los cinco módulos del sistema.",
+        "Punto de entrada a los módulos del sistema.",
         Iconos.Inicio,
         []);
 
@@ -126,6 +126,17 @@ public static class ModuloCatalogo
                     "Precios por tonelada, kilómetro y servicio.", Iconos.Tarifas),
                 new Submodulo("Finanzas.Banco", "Banco",
                     "Estado de la cuenta según lo cobrado y pagado en la aplicación.", Iconos.Banco)
+            ]),
+
+        new Modulo(
+            "Reportes",
+            "Reportes",
+            "Lectura del negocio por período: cobros, producción y consumos.",
+            Iconos.Reportes,
+            [
+                new Submodulo("Reportes.CobroServicio", "Cobro por Servicio",
+                    "Lo que cada boleto cobra por corte, alza y empuje, transporte y administración.",
+                    Iconos.CobroServicio)
             ])
     ];
 

@@ -249,11 +249,14 @@ public sealed class BoletoCentralEditorViewModel : CrudEditorViewModelBase
             return;
         }
 
+        // Los descuentos del boleto son tarifas por tonelada: para compararlos contra el
+        // tarifario hay que llevarlos a monto con las mismas toneladas netas.
+        var neto = bruto - tara;
         var declarados = new Dictionary<ServicioZafra, decimal>
         {
-            [ServicioZafra.Corte] = Monto(DescuentoCorteTexto),
-            [ServicioZafra.AlzaEmpuje] = Monto(DescuentoAlzaEmpujeTexto),
-            [ServicioZafra.Transporte] = Monto(DescuentoTransporteTexto)
+            [ServicioZafra.Corte] = Monto(DescuentoCorteTexto) * neto,
+            [ServicioZafra.AlzaEmpuje] = Monto(DescuentoAlzaEmpujeTexto) * neto,
+            [ServicioZafra.Transporte] = Monto(DescuentoTransporteTexto) * neto
         };
 
         Comparacion = [.. cobros.Select(c => new FilaComparacionBoleto(

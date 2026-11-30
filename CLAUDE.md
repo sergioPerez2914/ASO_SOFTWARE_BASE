@@ -38,7 +38,7 @@ Es escritorio, no web (no hay dev server / puerto). `dotnet run` dentro de `ASO.
 ## Estructura de módulos (reset de 2026-08-17)
 
 Se eliminaron las pantallas anteriores (inventario, empleados, nómina/tarifas) y se rehízo la
-presentación. Ahora son **cinco módulos con submódulos**; al entrar a un módulo se ve su dashboard
+presentación. Ahora son **seis módulos con submódulos**; al entrar a un módulo se ve su dashboard
 resumen y se despliega su lista de submódulos en el menú lateral.
 
 | Módulo | Submódulos | Estado |
@@ -48,6 +48,7 @@ resumen y se despliega su lista de submódulos en el menú lateral.
 | Inventario | Repuestos · Combustible · Producto · **Compras** | funcionales |
 | Nómina | Liquidaciones · Empleados · Gestión de Horarios | funcionales |
 | Finanzas | Cuentas por Cobrar · Cuentas por Pagar · Tarifas · Banco | funcionales |
+| Reportes | Cobro por Servicio | funcional (2026-11-30); crecerá con más reportes |
 
 Además hay **cuatro módulos fijados** fuera de esa lista, sin submódulos, que se muestran en el
 menú según el permiso: **Inicio**, **Peticiones** (bandeja de solicitudes de cambio),
@@ -59,7 +60,7 @@ no es trabajo del día. La lista que sí las incluye a las cuatro es `TodosLosFi
 que usar para permisos y resolución de claves — con `Fijados`, `Ver.Configuracion` no existiría en la
 matriz y no habría forma de quitarle la sección a nadie.
 
-**De los 17 submódulos hay 16 construidos del todo; falta solo Flota · Telemetría.**
+**De los 18 submódulos hay 17 construidos del todo; falta solo Flota · Telemetría.**
 Banco se construyó el 2026-08-26 (ver su sección más abajo): es un libro interno de entradas y
 salidas, sin conexión con ningún banco, y la pregunta de cómo llega el extracto real quedó
 resuelta por la vía manual — se cuadra a mano con la marca de conciliado.
@@ -405,11 +406,20 @@ tara). Las dos puntas cambiaron:
   vacío a propósito — cambia con la distancia de cada finca.
 - **El boleto cargado se consulta con doble clic en la fila** (2026-11-27): abre
   `DetalleBoletoViewModel`, una ficha de solo lectura con estructura de factura (pesaje, calidad,
-  caña entregada, descuentos renglón a renglón, total y valor líquido) — antes solo se veía
-  entrando al seguimiento de la remesa. El gesto lo traduce el code-behind de
+  caña entregada, descuentos renglón a renglón, total del servicio y valor líquido) — antes solo
+  se veía entrando al seguimiento de la remesa. El gesto lo traduce el code-behind de
   `RegistroOperacionView` (WPF no enlaza el doble clic a un comando) y lo que se abre lo decide
   `VerBoletoCommand`: sin boleto cargado, informa en vez de abrir. No pide permiso, mismo criterio
   que la ficha de un evento en Seguimiento.
+- **Los descuentos del boleto son tarifas por tonelada, no montos** (2026-11-30): lo que se cobra
+  por cada concepto es `tarifa × PesoNetoT`, y la ficha lo muestra así (`8,28 × 32,50 t` → monto).
+  Los de servicio (Corte, Alza y empuje, Transporte **y Administración**, por decisión del
+  cliente) suman el **Total servicio**, que es lo que se le cobra al central por la remesa;
+  Rural e Investigación se muestran aparte y no entran en ese total.
+  `BoletoCentral.DescuentosDeServicio` ya incluye Administración, y `DescuentosTarifados` son
+  solo los tres con contraparte en el tarifario — lo único comparable contra él. Toda pantalla
+  que compare o muestre estos valores trabaja en monto (`× PesoNetoT`): la ficha, el reporte de
+  Cobro por Servicio, el "Según boleto" de Cuentas por Cobrar y la comparación del editor.
 - **Finanzas · Cuentas por Cobrar enseña dos padrones** (pestañas, como Cuentas por Pagar): las
   facturas y **las remesas cerradas que esperan factura**, con lo que dice el tarifario, lo que
   dice el boleto y la diferencia. Antes esas remesas solo existían dentro del diálogo de generar y
@@ -420,6 +430,34 @@ tara). Las dos puntas cambiaron:
   semana": filtro por rango de fechas y marcar/desmarcar en bloque. El filtro **esconde filas pero
   no las desmarca**, y una marcada que quedó fuera del rango se avisa en el total en vez de
   descontarse sola.
+
+## Reportes · Cobro por Servicio (2026-11-30)
+
+Sexto módulo del catálogo, y es de **solo lectura**: reportes no escriben, leen lo que los
+documentos ya dicen. El primero es **Cobro por Servicio** (`CobroServicioViewModel`, arquetipo C
+como `ProductoViewModel`): una fila por remesa recibida con boleto, con el monto de cada
+descuento de servicio (`tarifa × caña neta` — el mismo cálculo de `ConceptoBoleto`, para que la
+ficha y el reporte nunca den cifras distintas) y su **Total servicio**.
+
+- Filtros en la barra: búsqueda libre (remesa, boleto, finca, placa), rango de fechas de llegada
+  al central y finca (combo alimentado por los datos, no por el catálogo). Los cuatro indicadores
+  de arriba miran lo filtrado, mismo criterio que Producto.
+- La cuarta tarjeta cuenta las **recibidas sin boleto** dentro de los mismos filtros: servicio
+  aún no cobrable porque falta el papel. Que el hueco se vea en vez de desaparecer del reporte.
+- Permisos: solo `Ver.Reportes.CobroServicio` (derivado de la clave); AdministradorNucleo y
+  Desarrollador lo reciben solos vía reflexión, Remesero y Almacenista no lo ven.
+- **Doble clic en la fila abre la misma ficha del boleto** que en Registro de Operación
+  (`VerBoletoCommand` + traducción del gesto en el code-behind, mismo patrón). La remesa se
+  busca fresca por Id al abrir: la fila es un retrato del momento de la carga, y el papel que
+  se abre debe ser el que está en la base ahora.
+- **El monto ya vive en Cuentas por Cobrar** (2026-11-30, validado por el cliente contra los
+  papeles del central): en el padrón de pendientes, "Según boleto" es
+  `DescuentosDeServicio × neto` (la misma cifra que el Total servicio del reporte) y la
+  Diferencia compara solo `DescuentosTarifados × neto` contra el tarifario — Administración no
+  tiene tarifa, y sumarla mostraría una diferencia permanente que no es reclamo. La comparación
+  del editor del boleto (`FilaComparacionBoleto`) quedó en las mismas unidades. Lo que sigue
+  siendo del tarifario es la factura misma (`GenerarBorrador`): el día que se quiera facturar
+  con los montos del boleto, esa es la decisión a tomar.
 
 ## Finanzas · Banco: el libro de entradas y salidas (2026-08-26)
 
@@ -865,8 +903,15 @@ tiene un método `Editar` que valide `Zafra.Editar`.
    distinguían por Presentación. Un vistazo rápido a la base local de desarrollo (2026-08-31)
    encontró al menos dos pares en ese estado.
 8. **Hacer descubrible la ficha del boleto** (2026-11-27): hoy se abre solo con doble clic en la
-   fila de Registro de Operación, un gesto que nadie adivina. Agregar un botón "Ver boleto" a la
-   barra de herramientas que ejecute el mismo `VerBoletoCommand`.
+   fila de Registro de Operación y de Reportes · Cobro por Servicio, un gesto que nadie adivina.
+   Agregar un botón "Ver boleto" a las barras de herramientas que ejecute el mismo
+   `VerBoletoCommand`.
+9. **Resolver el tema de las tarifas** (2026-11-30). La factura (`GenerarBorrador`) sigue
+   generándose con el tarifario de la app, pero el cliente ya validó que lo correcto es lo que
+   dice el boleto (`DescuentosDeServicio × neto`, Administración incluida). Hay que decidir:
+   facturar con los montos del boleto, darle tarifa propia a Administración (hoy
+   `ServicioZafra` no la tiene), y cargar el tarifario real con el socio — sin él, "Según
+   tarifario" y la comparación del editor no tienen con qué cuadrar.
 
 El catálogo completo de permisos está en `Services/Permisos.cs` (98 acciones, más 21 de navegación
 derivadas del catálogo de módulos = 119) y el reparto por rol en
