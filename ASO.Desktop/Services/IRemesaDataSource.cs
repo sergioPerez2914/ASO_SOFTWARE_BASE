@@ -8,4 +8,7 @@ namespace ASO.Desktop.Services;
 /// </summary>
 public interface IRemesaDataSource : ICrudDataSource<Remesa, int>
 {
+    IEnumerable<Remesa> ObtenerPorVehiculo(int activoId);
+    void GuardarOperacion(Remesa original, Remesa actualizada, decimal? odometro = null, EventoOperacion? evento = null);
+    bool LiberarFactura(int remesaId, int facturaId);
 }

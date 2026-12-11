@@ -9,21 +9,14 @@ using ASO.Desktop.Services;
 namespace ASO.Desktop.ViewModels;
 
 /// <summary>
-/// Alta y edición de la cabecera de una Remesa de caña. Los campos y su obligatoriedad
-/// salen del reglamento de remesas del CAM ("Todos los datos deben ser llenados").
-///
-/// La llegada al central y el pesaje NO se editan aquí: los registra personal del central al
-/// cargar el boleto (ver <see cref="BoletoCentralEditorViewModel"/>).
-///
-/// Este formulario es el de EDICIÓN. El alta solo pregunta el inicio de carga
-/// (ver <see cref="NuevaRemesaEditorViewModel"/>): en campo el resto todavía no se sabe.
+/// Alta y edición del borrador de una remesa de caña.
 /// </summary>
 public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
 {
     private const string FormatoHora = @"hh\:mm";
 
     private readonly Remesa _original;
-    private readonly bool _esNuevo;
+    private DateTime _inicio;
 
     public RemesaEditorViewModel(Remesa original,
                                  IFincaDataSource fincas,
@@ -31,10 +24,9 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
                                  IActivoFlotaDataSource flota)
     {
         _original = original;
-        _esNuevo = original.Id == 0;
 
         Fincas = [.. fincas.GetAll()];
-        Vehiculos = [.. flota.GetAll().Where(a => a.EsTransporte)];
+        Vehiculos = [.. flota.GetAll().Where(a => a.EsTransporte).OrderBy(a => a.Codigo)];
 
         var todoElPersonal = personal.GetAll().ToList();
         Operadores = [.. todoElPersonal.Where(p => p.Rol == RolCampo.Operador)];
@@ -42,11 +34,21 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
         Choferes = [.. todoElPersonal.Where(p => p.Rol == RolCampo.Chofer)];
         Remeseros = [.. todoElPersonal.Where(p => p.Rol == RolCampo.Remesero)];
 
-        if (!_esNuevo)
+        if (EsEdicion)
+        {
             CargarDesde(original);
+        }
+        else
+        {
+            var ahora = DateTime.Now;
+            InicioCargaFecha = ahora.Date;
+            InicioCargaHora = ahora.ToString("HH:mm", CultureInfo.InvariantCulture);
+        }
     }
 
-    public override string Titulo => _esNuevo ? "Nueva remesa de caña" : $"Editar remesa Nº {_original.Id}";
+    public bool EsEdicion => _original.Id != 0;
+    public override string Titulo => EsEdicion ? $"Editar remesa Nº {_original.Id}" : "Nueva remesa de caña";
+    public override string TextoAccion => "Guardar borrador";
 
     /// <summary>Son ~18 campos en dos columnas; con 420 px no entran.</summary>
     public override double AnchoEditor => Ancho.Amplio;
@@ -151,7 +153,15 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
     public ActivoFlota? VehiculoSeleccionado
     {
         get => _vehiculo;
-        set => SetProperty(ref _vehiculo, value);
+        set { if (SetProperty(ref _vehiculo, value)) OdometroTexto = string.Empty; }
+    }
+
+    private string _odometroTexto = string.Empty;
+    private decimal? _odometro;
+    public string OdometroTexto
+    {
+        get => _odometroTexto;
+        set => SetProperty(ref _odometroTexto, value);
     }
 
     private PersonalCampo? _remesero;
@@ -171,7 +181,7 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
     public string NucleoNombre => Ambito.Actual?.Nombre ?? string.Empty;
 
     // --- Tiempos de carga (WPF no trae selector de hora: fecha + "HH:mm") ---
-    private DateTime? _inicioCargaFecha = DateTime.Today;
+    private DateTime? _inicioCargaFecha;
     public DateTime? InicioCargaFecha
     {
         get => _inicioCargaFecha;
@@ -185,20 +195,6 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
         set => SetProperty(ref _inicioCargaHora, value);
     }
 
-    private DateTime? _finCargaFecha = DateTime.Today;
-    public DateTime? FinCargaFecha
-    {
-        get => _finCargaFecha;
-        set => SetProperty(ref _finCargaFecha, value);
-    }
-
-    private string _finCargaHora = string.Empty;
-    public string FinCargaHora
-    {
-        get => _finCargaHora;
-        set => SetProperty(ref _finCargaHora, value);
-    }
-
     private void CargarDesde(Remesa remesa)
     {
         FincaSeleccionada = Fincas.FirstOrDefault(f => f.Id == remesa.FincaId);
@@ -210,61 +206,45 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
         TractoristaSeleccionado = Tractoristas.FirstOrDefault(p => p.Id == remesa.TractoristaId);
         ChoferSeleccionado = Choferes.FirstOrDefault(p => p.Id == remesa.ChoferId);
         VehiculoSeleccionado = Vehiculos.FirstOrDefault(v => v.Id == remesa.VehiculoId);
+        OdometroTexto = remesa.OdometroInicioKm?.ToString("0.##") ?? string.Empty;
         RemeseroSeleccionado = Remeseros.FirstOrDefault(p => p.Id == remesa.RemeseroId);
 
-        InicioCargaFecha = remesa.InicioCarga.Date;
-        InicioCargaHora = remesa.InicioCarga.ToString(FormatoHora, CultureInfo.InvariantCulture);
-        FinCargaFecha = remesa.FinCarga.Date;
-        FinCargaHora = remesa.FinCarga.ToString(FormatoHora, CultureInfo.InvariantCulture);
+        if (remesa.InicioCarga != default)
+        {
+            InicioCargaFecha = remesa.InicioCarga.Date;
+            InicioCargaHora = remesa.InicioCarga.ToString("HH:mm", CultureInfo.InvariantCulture);
+        }
     }
 
     protected override bool Validar(out string? error)
     {
-        var faltantes = new List<string>();
-
-        if (FincaSeleccionada is null) faltantes.Add("finca");
-        if (LoteSeleccionado is null) faltantes.Add("lote");
-        if (TablonSeleccionado is null) faltantes.Add("tablón");
-        if (OperadorSeleccionado is null) faltantes.Add("operador");
-        if (TractoristaSeleccionado is null) faltantes.Add("tractorista");
-        if (ChoferSeleccionado is null) faltantes.Add("chofer");
-        if (VehiculoSeleccionado is null) faltantes.Add("placa");
-        if (RemeseroSeleccionado is null) faltantes.Add("remesero");
-        if (InicioCargaFecha is null) faltantes.Add("fecha de inicio de carga");
-        if (FinCargaFecha is null) faltantes.Add("fecha de fin de carga");
-
-        var inicioValido = TryCombinar(InicioCargaFecha, InicioCargaHora, out var inicio);
-        var finValido = TryCombinar(FinCargaFecha, FinCargaHora, out var fin);
-
-        if (!inicioValido && InicioCargaFecha is not null) faltantes.Add("hora de inicio de carga (HH:mm)");
-        if (!finValido && FinCargaFecha is not null) faltantes.Add("hora de fin de carga (HH:mm)");
-
-        if (faltantes.Count > 0)
+        if (VehiculoSeleccionado is null)
         {
-            error = $"Complete los campos: {string.Join(", ", faltantes)}.";
+            error = "Seleccione la gandola de la remesa.";
             return false;
         }
 
-        if (fin < inicio)
+        if (InicioCargaFecha is null ||
+            !TimeSpan.TryParseExact(InicioCargaHora?.Trim(), FormatoHora, CultureInfo.InvariantCulture, out var hora))
         {
-            error = "El fin de carga no puede ser anterior al inicio de carga.";
+            error = "Indique la fecha y la hora de inicio de carga (formato HH:mm).";
             return false;
         }
 
+        _odometro = null;
+        if (EsEdicion && !string.IsNullOrWhiteSpace(OdometroTexto))
+        {
+            if (!OdometroRemesa.TryLeer(OdometroTexto, out var lectura))
+            {
+                error = OdometroRemesa.FormatoEsperado;
+                return false;
+            }
+
+            _odometro = lectura;
+        }
+
+        _inicio = InicioCargaFecha.Value.Date + hora;
         error = null;
-        return true;
-    }
-
-    /// <summary>Combina la fecha del DatePicker con la hora tecleada en formato HH:mm.</summary>
-    private static bool TryCombinar(DateTime? fecha, string hora, out DateTime resultado)
-    {
-        resultado = default;
-
-        if (fecha is null ||
-            !TimeSpan.TryParseExact(hora?.Trim(), FormatoHora, CultureInfo.InvariantCulture, out var tiempo))
-            return false;
-
-        resultado = fecha.Value.Date + tiempo;
         return true;
     }
 
@@ -273,41 +253,60 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
         // Se parte del original para conservar Id, estado, auditoría y los datos de recepción.
         var remesa = _original.Clonar();
 
-        remesa.FincaId = FincaSeleccionada!.Id;
-        remesa.FincaCodigoCam = FincaSeleccionada.CodigoCam;
-        remesa.FincaNombre = FincaSeleccionada.Nombre;
-        remesa.LoteNombre = LoteSeleccionado!.Nombre;
-        remesa.TablonNombre = TablonSeleccionado!.Nombre;
+        if (FincaSeleccionada is { } finca)
+        {
+            var mismaFinca = finca.Id == remesa.FincaId;
+            var lote = LoteSeleccionado?.Nombre ?? (mismaFinca ? remesa.LoteNombre : string.Empty);
+            remesa.TablonNombre = TablonSeleccionado?.Nombre ??
+                (mismaFinca && lote == remesa.LoteNombre ? remesa.TablonNombre : string.Empty);
+            remesa.FincaId = finca.Id;
+            remesa.FincaCodigoCam = finca.CodigoCam;
+            remesa.FincaNombre = finca.Nombre;
+            remesa.LoteNombre = lote;
+        }
         remesa.TipoCosecha = TipoCosechaSeleccionado;
 
-        remesa.OperadorId = OperadorSeleccionado!.Id;
-        remesa.OperadorNombre = OperadorSeleccionado.Nombre;
-        remesa.OperadorNucleoCodigo = OperadorSeleccionado.NucleoCodigo;
+        if (OperadorSeleccionado is { } operador)
+        {
+            remesa.OperadorId = operador.Id;
+            remesa.OperadorNombre = operador.Nombre;
+            remesa.OperadorNucleoCodigo = operador.NucleoCodigo;
+        }
 
-        remesa.TractoristaId = TractoristaSeleccionado!.Id;
-        remesa.TractoristaNombre = TractoristaSeleccionado.Nombre;
-        remesa.TractoristaNucleoCodigo = TractoristaSeleccionado.NucleoCodigo;
+        if (TractoristaSeleccionado is { } tractorista)
+        {
+            remesa.TractoristaId = tractorista.Id;
+            remesa.TractoristaNombre = tractorista.Nombre;
+            remesa.TractoristaNucleoCodigo = tractorista.NucleoCodigo;
+        }
 
-        remesa.ChoferId = ChoferSeleccionado!.Id;
-        remesa.ChoferNombre = ChoferSeleccionado.Nombre;
+        if (ChoferSeleccionado is { } chofer)
+        {
+            remesa.ChoferId = chofer.Id;
+            remesa.ChoferNombre = chofer.Nombre;
+        }
 
         remesa.VehiculoId = VehiculoSeleccionado!.Id;
         remesa.VehiculoPlaca = VehiculoSeleccionado.Placa;
+        remesa.OdometroInicioKm = _odometro;
 
-        remesa.RemeseroId = RemeseroSeleccionado!.Id;
-        remesa.RemeseroNombre = RemeseroSeleccionado.Nombre;
+        if (RemeseroSeleccionado is { } remesero)
+        {
+            remesa.RemeseroId = remesero.Id;
+            remesa.RemeseroNombre = remesero.Nombre;
+        }
 
         // Los tres servicios los presta el núcleo de la instalación; se estampan como texto
         // para que la remesa conserve el C.O.D con el que se emitió.
-        var codigoCam = Ambito.ExigirCodigoCam();
-        remesa.NucleoCorteCodigo = codigoCam;
-        remesa.NucleoAlzaEmpujeCodigo = codigoCam;
-        remesa.NucleoTransporteCodigo = codigoCam;
+        var codigoCam = Ambito.Actual?.CodigoCam;
+        if (!string.IsNullOrWhiteSpace(codigoCam))
+        {
+            remesa.NucleoCorteCodigo = codigoCam;
+            remesa.NucleoAlzaEmpujeCodigo = codigoCam;
+            remesa.NucleoTransporteCodigo = codigoCam;
+        }
 
-        TryCombinar(InicioCargaFecha, InicioCargaHora, out var inicio);
-        TryCombinar(FinCargaFecha, FinCargaHora, out var fin);
-        remesa.InicioCarga = inicio;
-        remesa.FinCarga = fin;
+        remesa.InicioCarga = _inicio;
 
         return remesa;
     }

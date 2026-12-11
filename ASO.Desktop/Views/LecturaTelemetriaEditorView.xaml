@@ -1,0 +1,20 @@
+<UserControl x:Class="ASO.Desktop.Views.LecturaTelemetriaEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:ASO.Desktop.Controls"
+             xmlns:services="clr-namespace:ASO.Desktop.Services">
+  <StackPanel>
+    <TextBlock Text="{Binding Activo}" TextWrapping="Wrap"
+               Style="{StaticResource FormValorCalculadoStyle}" />
+    <controls:FormField Etiqueta="{Binding Instrumento}" Requerido="True">
+      <TextBox Style="{StaticResource FormTextBoxStyle}"
+               Text="{Binding Lectura, UpdateSourceTrigger=PropertyChanged}" />
+    </controls:FormField>
+    <controls:FormField Etiqueta="Nota (opcional)">
+      <TextBox Style="{StaticResource FormTextBoxStyle}" AcceptsReturn="True" MinLines="3" MaxLines="5"
+               VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
+               MaxLength="{x:Static services:TelemetriaService.MaximoNota}"
+               Text="{Binding Nota, UpdateSourceTrigger=PropertyChanged}" />
+    </controls:FormField>
+  </StackPanel>
+</UserControl>

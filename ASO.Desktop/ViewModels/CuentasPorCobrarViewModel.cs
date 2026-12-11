@@ -22,29 +22,32 @@ namespace ASO.Desktop.ViewModels;
 /// </summary>
 public sealed class RemesaPorFacturar
 {
-    private readonly decimal? _cobroEstimado;
-
-    public RemesaPorFacturar(Remesa remesa, decimal? cobroEstimado)
+    public RemesaPorFacturar(Remesa remesa, decimal? cobroEstimado, string? bloqueo = null)
     {
         Remesa = remesa;
-        _cobroEstimado = cobroEstimado;
+        CobroEstimado = cobroEstimado;
+        Bloqueo = bloqueo;
     }
 
     public Remesa Remesa { get; }
+    public decimal? CobroEstimado { get; }
+    public string? Bloqueo { get; }
+    public bool PuedeFacturarse => CobroEstimado.HasValue;
 
     public int Id => Remesa.Id;
     public string FincaNombre => Remesa.FincaNombre;
     public string FechaTexto => Remesa.LlegadaCentral?.ToString("dd/MM/yyyy") ?? "—";
     public string BoletoTexto => Remesa.Boleto?.NumeroTexto ?? "—";
     public string ToneladasTexto => (Remesa.PesoNetoT ?? 0m).ToString("N2", CultureInfo.CurrentCulture);
+    public string KilometrosTexto => Remesa.KilometrosTexto;
 
-    public string CobroEstimadoTexto => Texto(_cobroEstimado);
+    public string CobroEstimadoTexto => Texto(CobroEstimado);
     public string DeclaradoTexto => Texto(Remesa.Boleto is { } b
         ? b.DescuentosDeServicio * (Remesa.PesoNetoT ?? 0m)
         : null);
 
     private decimal? Diferencia =>
-        _cobroEstimado is { } estimado && Remesa.Boleto is { } boleto
+        CobroEstimado is { } estimado && Remesa.Boleto is { } boleto
             ? boleto.DescuentosTarifados * (Remesa.PesoNetoT ?? 0m) - estimado
             : null;
 
@@ -77,7 +80,6 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
     private readonly IServicioDialogo _dialogos;
     private readonly ISesionActual _sesionActual;
     private readonly FacturaClienteService _servicio;
-    private readonly TarifaService _tarifas;
     private readonly BancoService _banco;
 
     private string _filtroEstado = FiltroTodas;
@@ -96,10 +98,10 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
     {
         _dialogos = dialogos;
         _sesionActual = sesion;
-        _tarifas = new TarifaService(DataSourceFactory.CrearTarifas(), sesion);
+        var tarifas = new TarifaService(DataSourceFactory.CrearTarifas(), sesion);
         _banco = new BancoService(DataSourceFactory.CrearMovimientosBanco(),
                                   DataSourceFactory.CrearCuentasBancarias(), sesion);
-        _servicio = new FacturaClienteService(facturas, DataSourceFactory.CrearRemesas(), _tarifas,
+        _servicio = new FacturaClienteService(facturas, DataSourceFactory.CrearRemesas(), tarifas,
                                               DataSourceFactory.CrearEventosOperacion(), _banco, sesion);
 
         CambiarFiltroEstadoCommand = new RelayCommand<string>(filtro =>
@@ -216,32 +218,20 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
         RemesasPorFacturar.Clear();
 
         foreach (var remesa in _servicio.RemesasFacturables())
-            RemesasPorFacturar.Add(new RemesaPorFacturar(remesa, CobroEstimado(remesa)));
+            RemesasPorFacturar.Add(EvaluarRemesa(remesa));
 
         OnPropertyChanged(nameof(PendientesTexto));
     }
 
-    /// <summary>
-    /// Lo que rendiría esta remesa según el tarifario. Devuelve null si no hay tarifa vigente:
-    /// sin tarifario cargado la columna se queda en blanco, que es más honesto que un cero, y la
-    /// remesa se sigue viendo — el tarifario incompleto es problema de Finanzas, no motivo para
-    /// esconder la caña ya entregada.
-    /// </summary>
-    private decimal? CobroEstimado(Remesa remesa)
+    private RemesaPorFacturar EvaluarRemesa(Remesa remesa)
     {
-        var toneladas = remesa.PesoNetoT ?? 0m;
-        if (toneladas <= 0)
-            return null;
-
-        var fecha = remesa.LlegadaCentral ?? remesa.FechaConfirmacion ?? DateTime.Today;
-
         try
         {
-            return _tarifas.CalcularCobroPorServicio(remesa, toneladas, fecha).Sum(c => c.Monto);
+            return new RemesaPorFacturar(remesa, _servicio.CalcularCobros(remesa).Sum(c => c.Monto));
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException ex)
         {
-            return null;
+            return new RemesaPorFacturar(remesa, null, ex.Message);
         }
     }
 
@@ -287,7 +277,7 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
             return;
         }
 
-        var editor = new GenerarFacturaEditorViewModel(facturables, TarifaTotalPorTonelada());
+        var editor = new GenerarFacturaEditorViewModel(facturables.Select(EvaluarRemesa).ToArray());
         if (!_dialogos.MostrarEditor(editor))
             return;
 
@@ -358,15 +348,6 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
             return;
 
         Aplicar(() => _servicio.Anular(factura, editor.Motivo));
-    }
-
-    /// <summary>Lo que rinde una tonelada sumando los tres servicios; solo para el estimado del editor.</summary>
-    private decimal TarifaTotalPorTonelada()
-    {
-        var hoy = DateTime.Today;
-        return new[] { ServicioZafra.Corte, ServicioZafra.AlzaEmpuje, ServicioZafra.Transporte }
-            .Select(s => _tarifas.ObtenerVigente(s, AmbitoTarifa.Cobro, hoy, UnidadTarifa.Tonelada))
-            .Sum(t => t?.MontoPorUnidad ?? 0m);
     }
 
     /// <summary>

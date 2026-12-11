@@ -94,7 +94,7 @@ public abstract class CrudViewModelBase<T, TId> : ViewModelBase where T : IEntid
     // mano duplicaría las filas — la fila entraría una vez por Items.Add y otra por la recarga.
     // Lo único que se conserva es a QUIÉN dejar seleccionado después.
 
-    private void Agregar()
+    protected virtual void Agregar()
     {
         var editor = CrearEditor(CrearNuevo());
         if (!_dialogo.MostrarEditor(editor))

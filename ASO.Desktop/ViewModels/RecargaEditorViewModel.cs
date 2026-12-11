@@ -19,15 +19,14 @@ public sealed class RecargaEditorViewModel : CrudEditorViewModelBase
     public RecargaEditorViewModel(IStockCombustibleDataSource stockCombustible, IServicioDialogo dialogos, ISesionActual sesion)
     {
         Stock = stockCombustible.GetAll()
-            .FirstOrDefault(s => s.Nombre.Equals("Diesel", StringComparison.OrdinalIgnoreCase));
-
-        Stock ??= stockCombustible.Add(new StockCombustible
-        {
-            Nombre = "Diesel",
-            CapacidadL = 0,
-            ExistenciaL = 0,
-            Activo = true
-        });
+            .FirstOrDefault(s => s.Nombre.Equals("Diesel", StringComparison.OrdinalIgnoreCase))
+            ?? stockCombustible.Add(new StockCombustible
+            {
+                Nombre = "Diesel",
+                CapacidadL = 0,
+                ExistenciaL = 0,
+                Activo = true
+            });
     }
 
     public override string Titulo => "Registrar recarga de diésel";

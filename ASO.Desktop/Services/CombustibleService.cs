@@ -126,15 +126,7 @@ public sealed class CombustibleService
 
         // Efecto: adelantar la lectura del instrumento del activo.
         if (copia.Lectura is { } nueva && (lecturaAnterior is null || nueva > lecturaAnterior))
-        {
-            var activoActualizado = activo.Clonar();
-            if (activo.EsTransporte)
-                activoActualizado.OdometroKm = nueva;
-            else
-                activoActualizado.HorometroHoras = nueva;
-
-            _activos.Update(activoActualizado);
-        }
+            _activos.AvanzarLectura(activo.Id, activo.EsTransporte, nueva);
 
         return copia;
     }
@@ -211,7 +203,7 @@ public sealed class CombustibleService
     /// efectivamente recibida en el central.
     ///
     /// PROVISIONAL: es un indicador global. El desglose por frente o por máquina necesita
-    /// atribuir cada vale a las remesas de ese activo, que es lo que traerá Telemetría.
+    /// una regla de atribución de cada vale a las remesas de ese activo.
     /// </summary>
     public decimal? LitrosPorTonelada(IRemesaDataSource remesas, int dias = 7)
     {

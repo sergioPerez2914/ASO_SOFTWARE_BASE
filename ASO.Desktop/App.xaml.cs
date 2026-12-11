@@ -35,8 +35,7 @@ public partial class App : Application
             return;
         }
 
-        var login = new LoginView();
-        if (login.ShowDialog() != true)
+        if (!EscalaVentana.MostrarDialogo(new LoginView()))
         {
             Shutdown();
             return;
@@ -105,6 +104,6 @@ public partial class App : Application
             return false;
         }
 
-        return new PrimerArranqueView().ShowDialog() == true;
+        return EscalaVentana.MostrarDialogo(new PrimerArranqueView());
     }
 }

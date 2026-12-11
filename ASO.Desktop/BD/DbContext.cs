@@ -24,6 +24,7 @@ public class AsoDbContext : DbContext
     // Fase 2 (catálogos con relaciones livianas)
     public DbSet<PersonalCampo> PersonalCampo { get; set; }
     public DbSet<ActivoFlota> ActivosFlota { get; set; }
+    public DbSet<LecturaTelemetria> LecturasTelemetria { get; set; }
     public DbSet<ReglaMantenimiento> ReglasMantenimiento { get; set; }
     public DbSet<Tarifa> Tarifas { get; set; }
 
@@ -197,8 +198,9 @@ public class AsoDbContext : DbContext
             entity.Property(a => a.Placa).HasMaxLength(20);
             entity.Property(a => a.Descripcion).HasMaxLength(200);
             entity.Property(a => a.Notas).HasMaxLength(500);
-            entity.Property(a => a.HorometroHoras).HasColumnType("decimal(18,2)");
-            entity.Property(a => a.OdometroKm).HasColumnType("decimal(18,2)");
+            entity.Property(a => a.HorometroHoras).HasColumnType("decimal(18,2)").IsConcurrencyToken();
+            entity.Property(a => a.OdometroKm).HasColumnType("decimal(18,2)").IsConcurrencyToken();
+            entity.Property(a => a.Tipo).IsConcurrencyToken();
 
             entity.Ignore(a => a.EsTransporte);
             entity.Ignore(a => a.TipoTexto);
@@ -206,6 +208,18 @@ public class AsoDbContext : DbContext
             entity.Ignore(a => a.Etiqueta);
             entity.Ignore(a => a.UsoTexto);
             entity.Ignore(a => a.Glifo);
+        });
+
+        modelBuilder.Entity<LecturaTelemetria>(entity =>
+        {
+            entity.HasKey(l => l.Id);
+            entity.Property(l => l.Id).ValueGeneratedNever();
+            entity.Property(l => l.Valor).HasColumnType("decimal(18,2)");
+            entity.Property(l => l.Autor).HasMaxLength(150);
+            entity.Property(l => l.Nota).HasMaxLength(500);
+            entity.HasIndex(l => new { l.OrganizacionId, l.ActivoId, l.Fecha });
+            entity.HasOne<ActivoFlota>().WithMany().HasForeignKey(l => l.ActivoId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ReglaMantenimiento>(entity =>
@@ -268,6 +282,8 @@ public class AsoDbContext : DbContext
             entity.Property(r => r.MotivoAnulacion).HasMaxLength(500);
             entity.Property(r => r.PesoBrutoT).HasColumnType("decimal(18,2)");
             entity.Property(r => r.TaraT).HasColumnType("decimal(18,2)");
+            entity.Property(r => r.OdometroInicioKm).HasColumnType("decimal(18,2)");
+            entity.Property(r => r.OdometroLlegadaKm).HasColumnType("decimal(18,2)");
 
             entity.Ignore(r => r.PesoNetoT);
             entity.Ignore(r => r.Facturada);
@@ -276,6 +292,8 @@ public class AsoDbContext : DbContext
             entity.Ignore(r => r.TipoCosechaTexto);
             entity.Ignore(r => r.UbicacionTexto);
             entity.Ignore(r => r.FacturadaTexto);
+            entity.Ignore(r => r.KilometrosRecorridos);
+            entity.Ignore(r => r.KilometrosTexto);
 
             // El boleto va en la misma tabla (OwnsOne, no una tabla aparte): hay exactamente uno
             // por remesa y no se consulta por su cuenta. Todas sus columnas quedan nullable, que
@@ -541,7 +559,9 @@ public class AsoDbContext : DbContext
                 linea.Ignore(x => x.Monto);
                 linea.Ignore(x => x.ServicioTexto);
                 linea.Ignore(x => x.RemesaTexto);
-                linea.Ignore(x => x.ToneladasTexto);
+                linea.Property(x => x.CantidadFacturable).HasColumnType("decimal(18,2)");
+                linea.Ignore(x => x.CantidadTexto);
+                linea.Ignore(x => x.TarifaTexto);
                 linea.Ignore(x => x.MontoTexto);
             });
         });
@@ -555,7 +575,8 @@ public class AsoDbContext : DbContext
         modelBuilder.Entity<EventoOperacion>(entity =>
         {
             entity.HasKey(e => e.Id);
-            entity.Property(e => e.Descripcion).HasMaxLength(500);
+            // Una edición de remesa puede registrar los valores anteriores y nuevos de toda la ficha.
+            entity.Property(e => e.Descripcion).HasColumnType("nvarchar(max)");
             entity.Property(e => e.Autor).HasMaxLength(150);
 
             entity.Ignore(e => e.EtiquetaTipo);
@@ -969,9 +990,10 @@ public class AsoDbContext : DbContext
     /// de modo que una excepción se propaga sin haber disparado ninguna recarga, y se comprueba
     /// que haya filas afectadas para no mover nada cuando no cambió nada.
     /// </summary>
-    private static void AnunciarSiEscribio(int filasAfectadas)
+    private void AnunciarSiEscribio(int filasAfectadas)
     {
-        if (filasAfectadas > 0)
+        // Quien abre una transacción publica después de confirmarla.
+        if (filasAfectadas > 0 && Database.CurrentTransaction is null)
             CambiosDeDatos.Publicar();
     }
 

@@ -52,7 +52,7 @@
                                    Command="{Binding CambiarFiltroEstadoCommand}">
             <ComboBoxItem Content="Todas" />
             <ComboBoxItem Content="Borrador" />
-            <ComboBoxItem Content="Confirmada" />
+            <ComboBoxItem Content="En proceso" />
             <ComboBoxItem Content="Recibida" />
             <ComboBoxItem Content="Anulada" />
           </controls:FiltroDropdown>
@@ -60,7 +60,7 @@
 
         <!-- Alta, edicion, transiciones y por ultimo lo destructivo, que va en rojo: es lo unico
              de aqui que no tiene vuelta atras, y conviene que este lejos de lo que mas se pulsa. -->
-        <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
+        <WrapPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
                     Margin="0,12,0,0">
           <Button Content="Nueva remesa" Style="{StaticResource PrimaryButtonStyle}"
                   Command="{Binding AgregarCommand}" />
@@ -71,13 +71,15 @@
           <Button Content="Cargar boleto" Style="{StaticResource SecondaryButtonStyle}"
                   ToolTip="Cerrar la remesa con el boleto que emitió el central"
                   Command="{Binding CargarBoletoCommand}" />
+          <Button Content="Completar odómetros" Style="{StaticResource SecondaryButtonStyle}"
+                  Command="{Binding CompletarOdometrosCommand}" />
           <Button Content="Anular" Style="{StaticResource SecondaryButtonStyle}"
                   Foreground="{DynamicResource DangerTextBrush}"
                   Command="{Binding AnularCommand}" />
           <Button Content="Eliminar" Style="{StaticResource SecondaryButtonStyle}"
                   Foreground="{DynamicResource DangerTextBrush}"
                   Command="{Binding EliminarCommand}" />
-        </StackPanel>
+        </WrapPanel>
       </Grid>
     </Border>
 
@@ -94,6 +96,7 @@
             <controls:ColumnaTexto Header="Lote · Tablón" Binding="{Binding UbicacionTexto}" Width="18*" MinWidth="100" />
             <controls:ColumnaTexto Header="Cosecha" Binding="{Binding TipoCosechaTexto}" Width="9*" MinWidth="66" />
             <controls:ColumnaTexto Header="Placa" Binding="{Binding VehiculoPlaca}" Width="9*" MinWidth="70" />
+            <controls:ColumnaNumero Header="Recorrido" Binding="{Binding KilometrosTexto}" Width="9*" MinWidth="78" />
             <controls:ColumnaNumero Header="Neto (t)" Width="8*" MinWidth="64"
                                     Binding="{Binding PesoNetoT, StringFormat={}{0:N2}}" />
             <controls:ColumnaTexto Header="Facturada" Binding="{Binding FacturadaTexto}" Width="11*" MinWidth="78" />

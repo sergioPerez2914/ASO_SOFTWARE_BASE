@@ -60,6 +60,18 @@ public sealed class FacturaClienteService
             .Where(r => r.Estado == EstadoRemesa.Recibida && r.FacturaClienteId is null)
             .OrderBy(r => r.LlegadaCentral ?? r.FechaConfirmacion)];
 
+    public IReadOnlyList<CobroDeServicio> CalcularCobros(Remesa remesa)
+    {
+        var toneladas = remesa.PesoNetoT ?? 0m;
+        if (toneladas <= 0)
+            throw new InvalidOperationException($"La remesa N.º {remesa.Id} no tiene pesaje registrado.");
+
+        return _tarifas.CalcularCobroPorServicio(remesa, toneladas, FechaTarifa(remesa));
+    }
+
+    private static DateTime FechaTarifa(Remesa remesa) =>
+        remesa.LlegadaCentral ?? remesa.FechaConfirmacion ?? DateTime.Today;
+
     /// <summary>
     /// Arma el borrador con tres líneas por remesa (corte, alza y empuje, transporte), cada una
     /// con la tarifa de cobro vigente a la fecha en que se recibió la caña.
@@ -72,11 +84,6 @@ public sealed class FacturaClienteService
         if (seleccionadas.Count == 0)
             throw new InvalidOperationException("Seleccione al menos una remesa para facturar.");
 
-        var yaFacturada = seleccionadas.FirstOrDefault(r => r.FacturaClienteId is not null);
-        if (yaFacturada is not null)
-            throw new InvalidOperationException(
-                $"La remesa Nº {yaFacturada.Id} ya está en la factura {yaFacturada.FacturadaTexto}.");
-
         var factura = new FacturaCliente
         {
             Estado = EstadoFacturaCliente.Borrador,
@@ -84,25 +91,24 @@ public sealed class FacturaClienteService
             FechaCreacion = DateTime.Now
         };
 
-        foreach (var remesa in seleccionadas.OrderBy(r => r.Id))
+        foreach (var id in seleccionadas.Select(r => r.Id).Distinct().Order())
         {
-            var fecha = remesa.LlegadaCentral ?? remesa.FechaConfirmacion ?? DateTime.Today;
-            var toneladas = remesa.PesoNetoT ?? 0m;
+            var remesa = _remesas.GetById(id);
+            if (remesa is null || remesa.Estado != EstadoRemesa.Recibida || remesa.Facturada)
+                throw new InvalidOperationException($"La remesa N.º {id} ya no está disponible para facturar.");
 
-            if (toneladas <= 0)
-                throw new InvalidOperationException(
-                    $"La remesa Nº {remesa.Id} no tiene pesaje registrado: no hay toneladas que facturar.");
-
-            foreach (var cobro in _tarifas.CalcularCobroPorServicio(remesa, toneladas, fecha))
+            foreach (var cobro in CalcularCobros(remesa))
             {
                 factura.Lineas.Add(new FacturaClienteLinea
                 {
                     RemesaId = remesa.Id,
                     FincaNombre = remesa.FincaNombre,
-                    FechaRecepcion = fecha,
+                    FechaRecepcion = FechaTarifa(remesa),
                     Servicio = cobro.Servicio,
                     NucleoCodigo = cobro.NucleoCodigo,
-                    Toneladas = cobro.Toneladas,
+                    Toneladas = remesa.PesoNetoT!.Value,
+                    CantidadFacturable = cobro.Cantidad,
+                    UnidadFacturable = cobro.Unidad,
                     TarifaMonto = cobro.TarifaMonto
                 });
             }
@@ -126,34 +132,18 @@ public sealed class FacturaClienteService
         if (factura.Lineas.Count == 0)
             throw new InvalidOperationException("La factura no tiene líneas que cobrar.");
 
-        var remesaIds = factura.Lineas.Select(l => l.RemesaId).Distinct().ToList();
-
-        foreach (var id in remesaIds)
-        {
-            var remesa = _remesas.GetById(id)
-                ?? throw new InvalidOperationException($"La remesa Nº {id} ya no existe.");
-
-            if (remesa.FacturaClienteId is { } otra && otra != factura.Id)
-                throw new InvalidOperationException(
-                    $"La remesa Nº {id} fue facturada mientras tanto en la factura FC-{otra:D4}. " +
-                    "Elimine este borrador y genérelo de nuevo.");
-        }
+        var transportes = factura.Lineas.Where(l => l.Servicio == ServicioZafra.Transporte).ToArray();
+        var cantidadRemesas = factura.Lineas.Select(l => l.RemesaId).Distinct().Count();
+        if (transportes.Length != cantidadRemesas || transportes.Select(l => l.RemesaId).Distinct().Count() != cantidadRemesas ||
+            transportes.Any(l => l.UnidadFacturable != UnidadTarifa.Kilometro || l.CantidadFacturable is not > 0))
+            throw new InvalidOperationException(
+                "El borrador no tiene transporte por kilómetro para todas las remesas. Elimínelo y genérelo de nuevo.");
 
         var copia = factura.Clonar();
         copia.Estado = EstadoFacturaCliente.Emitida;
         copia.FechaEmision = DateTime.Today;
         copia.FechaVencimiento = DateTime.Today.AddDays(factura.DiasCredito);
-        _facturas.Update(copia);
-
-        foreach (var id in remesaIds)
-        {
-            if (_remesas.GetById(id) is not { } remesa)
-                continue;
-
-            var actualizada = remesa.Clonar();
-            actualizada.FacturaClienteId = copia.Id;
-            _remesas.Update(actualizada);
-        }
+        _facturas.Emitir(copia, transportes);
 
         return copia;
     }
@@ -240,16 +230,12 @@ public sealed class FacturaClienteService
     {
         foreach (var id in factura.Lineas.Select(l => l.RemesaId).Distinct())
         {
-            if (_remesas.GetById(id) is not { } remesa || remesa.FacturaClienteId != factura.Id)
+            if (!_remesas.LiberarFactura(id, factura.Id))
                 continue;
-
-            var liberada = remesa.Clonar();
-            liberada.FacturaClienteId = null;
-            _remesas.Update(liberada);
 
             _eventos.Add(new EventoOperacion
             {
-                RemesaId = remesa.Id,
+                RemesaId = id,
                 Tipo = TipoEventoOperacion.Facturacion,
                 FechaHora = DateTime.Now,
                 Descripcion = $"Anulada la factura {factura.NumeroTexto}: la remesa vuelve a estar " +

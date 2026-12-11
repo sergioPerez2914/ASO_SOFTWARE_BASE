@@ -81,6 +81,12 @@ public sealed class DetalleBoletoViewModel : CrudEditorViewModelBase
             ? $"Llegada al central: {llegada:dd/MM/yyyy HH:mm}"
             : "Sin fecha de llegada registrada";
 
+    public string RecorridoTexto =>
+        $"Odómetro inicial {Kilometros(_remesa.OdometroInicioKm)} · " +
+        $"Odómetro de llegada {Kilometros(_remesa.OdometroLlegadaKm)} · Recorrido {_remesa.KilometrosTexto}";
+
+    private static string Kilometros(decimal? valor) => valor is { } km ? $"{km:N2} km" : "—";
+
     // --- Pesaje ---
 
     public string PesoBrutoTexto => Toneladas(_remesa.PesoBrutoT);

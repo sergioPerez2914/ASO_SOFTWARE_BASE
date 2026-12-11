@@ -25,6 +25,7 @@ public static class Permisos
         public const string Confirmar = "Remesas.Confirmar";
         public const string Anular = "Remesas.Anular";
         public const string Recepcion = "Remesas.Recepcion";
+        public const string RegularizarOdometro = "Remesas.RegularizarOdometro";
     }
 
     public static class Seguimiento
@@ -49,6 +50,11 @@ public static class Permisos
     public static class Mantenimiento
     {
         public const string Registrar = "Mantenimiento.Registrar";
+    }
+
+    public static class Telemetria
+    {
+        public const string RegistrarLectura = "Telemetria.RegistrarLectura";
     }
 
     public static class Inventario

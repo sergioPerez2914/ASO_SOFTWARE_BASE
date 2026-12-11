@@ -14,10 +14,8 @@ namespace ASO.Desktop.ViewModels;
 /// </summary>
 public sealed class GenerarFacturaEditorViewModel : CrudEditorViewModelBase
 {
-    public GenerarFacturaEditorViewModel(IReadOnlyList<Remesa> facturables, decimal tarifaTotalPorTonelada)
+    public GenerarFacturaEditorViewModel(IReadOnlyList<RemesaPorFacturar> facturables)
     {
-        TarifaTotalPorTonelada = tarifaTotalPorTonelada;
-
         Remesas = [.. facturables.Select(r =>
         {
             var seleccion = new SeleccionRemesa(r);
@@ -35,7 +33,7 @@ public sealed class GenerarFacturaEditorViewModel : CrudEditorViewModelBase
 
     private void Marcar(bool marcadas)
     {
-        foreach (var fila in Remesas.Where(r => r.Visible))
+        foreach (var fila in Remesas.Where(r => r.Visible && r.PuedeFacturarse))
             fila.IsSeleccionada = marcadas;
     }
 
@@ -89,9 +87,6 @@ public sealed class GenerarFacturaEditorViewModel : CrudEditorViewModelBase
                && (Hasta is not { } hasta || fecha <= hasta.Date);
     }
 
-    /// <summary>Suma de las tarifas de corte, alza y transporte: lo que rinde cada tonelada.</summary>
-    public decimal TarifaTotalPorTonelada { get; }
-
     private string _totalTexto = string.Empty;
     public string TotalTexto
     {
@@ -106,8 +101,10 @@ public sealed class GenerarFacturaEditorViewModel : CrudEditorViewModelBase
 
     private void ActualizarTotales()
     {
-        var toneladas = Remesas.Where(r => r.IsSeleccionada).Sum(r => r.Remesa.PesoNetoT ?? 0m);
-        var estimado = toneladas * TarifaTotalPorTonelada;
+        var marcadas = Remesas.Where(r => r.IsSeleccionada).ToArray();
+        var toneladas = marcadas.Sum(r => r.Remesa.PesoNetoT ?? 0m);
+        var km = marcadas.Sum(r => r.Remesa.KilometrosRecorridos ?? 0m);
+        var estimado = marcadas.Sum(r => r.CobroEstimado ?? 0m);
 
         // Una remesa marcada que el rango dejó fuera de la vista SIGUE entrando en la factura. Se
         // dice en voz alta en vez de descontarla sola: acotar la vista no es quitar de la factura,
@@ -116,7 +113,7 @@ public sealed class GenerarFacturaEditorViewModel : CrudEditorViewModelBase
         var aviso = ocultasMarcadas > 0 ? $" ({ocultasMarcadas} fuera del rango)" : string.Empty;
 
         TotalTexto = toneladas > 0
-            ? $"{Seleccionadas.Count} remesa(s) · {toneladas:N2} t · estimado {estimado:N2}{aviso}"
+            ? $"{marcadas.Length} remesa(s) · {toneladas:N2} t · {km:N2} km · estimado {estimado:N2}{aviso}"
             : "Marque las remesas que entran en la factura.";
     }
 
@@ -142,15 +139,20 @@ public sealed class GenerarFacturaEditorViewModel : CrudEditorViewModelBase
 /// <summary>Fila marcable de la lista de remesas facturables.</summary>
 public sealed class SeleccionRemesa : ViewModelBase
 {
-    public SeleccionRemesa(Remesa remesa) => Remesa = remesa;
+    private readonly RemesaPorFacturar _fila;
 
-    public Remesa Remesa { get; }
+    public SeleccionRemesa(RemesaPorFacturar fila) => _fila = fila;
+
+    public Remesa Remesa => _fila.Remesa;
+    public decimal? CobroEstimado => _fila.CobroEstimado;
+    public bool PuedeFacturarse => _fila.PuedeFacturarse;
+    public string? Bloqueo => _fila.Bloqueo;
 
     private bool _isSeleccionada;
     public bool IsSeleccionada
     {
         get => _isSeleccionada;
-        set => SetProperty(ref _isSeleccionada, value);
+        set => SetProperty(ref _isSeleccionada, value && PuedeFacturarse);
     }
 
     /// <summary>La esconde el filtro por fechas; marcada sigue entrando en la factura.</summary>
@@ -162,7 +164,7 @@ public sealed class SeleccionRemesa : ViewModelBase
     }
 
     public string Descripcion =>
-        $"Nº {Remesa.Id} · {Remesa.FincaNombre} · {Remesa.PesoNetoT:N2} t";
+        $"Nº {Remesa.Id} · {Remesa.FincaNombre} · {Remesa.PesoNetoT:N2} t · {Remesa.KilometrosTexto}";
 
     public string Detalle =>
         $"Recibida el {(Remesa.LlegadaCentral ?? Remesa.FechaConfirmacion):dd/MM/yyyy} · " +

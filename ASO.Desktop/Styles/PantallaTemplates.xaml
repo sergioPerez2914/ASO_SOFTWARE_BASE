@@ -29,6 +29,10 @@
     <views:MantenimientoView />
   </DataTemplate>
 
+  <DataTemplate DataType="{x:Type vm:TelemetriaViewModel}">
+    <views:TelemetriaView />
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type vm:RepuestosViewModel}">
     <views:RepuestosView />
   </DataTemplate>

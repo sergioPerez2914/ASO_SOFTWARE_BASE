@@ -195,7 +195,18 @@
         <UniformGrid Rows="1" Columns="4" Margin="0,0,-12,12">
           <Border Style="{StaticResource CardStyle}" Margin="0,0,12,0">
             <StackPanel>
-              <TextBlock Text="Uso actual" FontSize="{StaticResource FsCaption}" Foreground="{DynamicResource TextMutedBrush}" />
+              <TextBlock FontSize="{StaticResource FsCaption}" Foreground="{DynamicResource TextMutedBrush}">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Text" Value="Horómetro" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding ActivoSeleccionado.EsTransporte}" Value="True">
+                        <Setter Property="Text" Value="Odómetro" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
               <TextBlock Text="{Binding ActivoSeleccionado.UsoTexto}" FontSize="{StaticResource FsTitle}" FontWeight="{StaticResource FwBold}"
                          Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0" />
             </StackPanel>

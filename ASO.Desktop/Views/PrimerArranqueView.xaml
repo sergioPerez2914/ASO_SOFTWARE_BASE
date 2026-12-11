@@ -5,68 +5,65 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         mc:Ignorable="d"
         Title="Configuración inicial — Software ASO"
-        Height="560" Width="420"
+        Width="420" SizeToContent="Height"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize"
         WindowStyle="SingleBorderWindow"
         Background="{DynamicResource BackgroundBrush}"
         FontFamily="{StaticResource AppFont}">
 
-  <Grid Margin="24">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" />
-    </Grid.RowDefinitions>
-
-    <StackPanel Grid.Row="0" Margin="0,0,0,16">
-      <StackPanel Orientation="Horizontal">
-        <Border Width="30" Height="30" CornerRadius="{StaticResource RadSm}"
-                Background="{DynamicResource PrimaryBrush}" VerticalAlignment="Center">
-          <ContentControl Style="{StaticResource LogoIsotipoStyle}" Width="18" Height="18"
-                          Foreground="{DynamicResource OnAccentBrush}" />
-        </Border>
-        <TextBlock Text="Configuración inicial" Margin="10,0,0,0" VerticalAlignment="Center"
-                   FontSize="{StaticResource FsDisplay}" FontWeight="{StaticResource FwBold}"
-                   Foreground="{DynamicResource PrimaryBrush}" />
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="24">
+      <StackPanel Margin="0,0,0,16">
+        <DockPanel>
+          <Border DockPanel.Dock="Left" Width="30" Height="30" CornerRadius="{StaticResource RadSm}"
+                  Background="{DynamicResource PrimaryBrush}" VerticalAlignment="Center">
+            <ContentControl Style="{StaticResource LogoIsotipoStyle}" Width="18" Height="18"
+                            Foreground="{DynamicResource OnAccentBrush}" />
+          </Border>
+          <TextBlock Text="Configuración inicial" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
+                     FontSize="{StaticResource FsDisplay}" FontWeight="{StaticResource FwBold}"
+                     Foreground="{DynamicResource PrimaryBrush}" />
+        </DockPanel>
+        <TextBlock TextWrapping="Wrap" FontSize="{StaticResource FsBody}" Margin="0,8,0,0"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   Text="{Binding Explicacion}" />
       </StackPanel>
-      <TextBlock TextWrapping="Wrap" FontSize="{StaticResource FsBody}" Margin="0,8,0,0"
-                 Foreground="{DynamicResource TextSecondaryBrush}"
-                 Text="{Binding Explicacion}" />
+
+      <Border Style="{StaticResource CardStyle}">
+        <StackPanel>
+          <TextBlock Text="Código del núcleo (uso interno)" Style="{StaticResource FormLabelStyle}" />
+          <TextBox Style="{StaticResource FormTextBoxStyle}"
+                   Text="{Binding CodigoNucleo, UpdateSourceTrigger=PropertyChanged}" />
+
+          <TextBlock Text="C.O.D (código del núcleo en el CAM)" Style="{StaticResource FormLabelStyle}" />
+          <TextBox Style="{StaticResource FormTextBoxStyle}"
+                   Text="{Binding CodigoCam, UpdateSourceTrigger=PropertyChanged}" />
+          <TextBlock Text="Es el código que estampan las remesas, las liquidaciones y las facturas."
+                     FontSize="{StaticResource FsCaption}" TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0" />
+
+          <TextBlock Text="Nombre del núcleo" Style="{StaticResource FormLabelStyle}" />
+          <TextBox Style="{StaticResource FormTextBoxStyle}"
+                   Text="{Binding NombreNucleo, UpdateSourceTrigger=PropertyChanged}" />
+
+          <TextBlock Text="Usuario desarrollador" Style="{StaticResource FormLabelStyle}" />
+          <TextBox x:Name="UsuarioBox" Style="{StaticResource FormTextBoxStyle}"
+                   Text="{Binding NombreUsuario, UpdateSourceTrigger=PropertyChanged}" />
+
+          <TextBlock Text="Nombre completo" Style="{StaticResource FormLabelStyle}" />
+          <TextBox Style="{StaticResource FormTextBoxStyle}"
+                   Text="{Binding NombreCompleto, UpdateSourceTrigger=PropertyChanged}" />
+
+          <TextBlock Text="Contraseña" Style="{StaticResource FormLabelStyle}" />
+          <PasswordBox x:Name="PasswordBox" Padding="8,8" />
+
+          <TextBlock Text="{Binding MensajeError}" Foreground="{DynamicResource DangerBrush}"
+                     FontSize="{StaticResource FsBody}" TextWrapping="Wrap" Margin="0,8,0,0" />
+
+          <Button Content="Crear y continuar" Style="{StaticResource PrimaryButtonStyle}" Margin="0,16,0,0" Click="OnCrear" />
+        </StackPanel>
+      </Border>
     </StackPanel>
-
-    <Border Grid.Row="1" Style="{StaticResource CardStyle}" VerticalAlignment="Top">
-      <StackPanel>
-        <TextBlock Text="Código del núcleo (uso interno)" Style="{StaticResource FormLabelStyle}" />
-        <TextBox Style="{StaticResource FormTextBoxStyle}"
-                 Text="{Binding CodigoNucleo, UpdateSourceTrigger=PropertyChanged}" />
-
-        <TextBlock Text="C.O.D (código del núcleo en el CAM)" Style="{StaticResource FormLabelStyle}" />
-        <TextBox Style="{StaticResource FormTextBoxStyle}"
-                 Text="{Binding CodigoCam, UpdateSourceTrigger=PropertyChanged}" />
-        <TextBlock Text="Es el código que estampan las remesas, las liquidaciones y las facturas."
-                   FontSize="{StaticResource FsCaption}" TextWrapping="Wrap"
-                   Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0" />
-
-        <TextBlock Text="Nombre del núcleo" Style="{StaticResource FormLabelStyle}" />
-        <TextBox Style="{StaticResource FormTextBoxStyle}"
-                 Text="{Binding NombreNucleo, UpdateSourceTrigger=PropertyChanged}" />
-
-        <TextBlock Text="Usuario desarrollador" Style="{StaticResource FormLabelStyle}" />
-        <TextBox x:Name="UsuarioBox" Style="{StaticResource FormTextBoxStyle}"
-                 Text="{Binding NombreUsuario, UpdateSourceTrigger=PropertyChanged}" />
-
-        <TextBlock Text="Nombre completo" Style="{StaticResource FormLabelStyle}" />
-        <TextBox Style="{StaticResource FormTextBoxStyle}"
-                 Text="{Binding NombreCompleto, UpdateSourceTrigger=PropertyChanged}" />
-
-        <TextBlock Text="Contraseña" Style="{StaticResource FormLabelStyle}" />
-        <PasswordBox x:Name="PasswordBox" Padding="8,8" />
-
-        <TextBlock Text="{Binding MensajeError}" Foreground="{DynamicResource DangerBrush}"
-                   FontSize="{StaticResource FsBody}" TextWrapping="Wrap" Margin="0,8,0,0" />
-
-        <Button Content="Crear y continuar" Style="{StaticResource PrimaryButtonStyle}" Margin="0,16,0,0" Click="OnCrear" />
-      </StackPanel>
-    </Border>
-  </Grid>
+  </ScrollViewer>
 </Window>

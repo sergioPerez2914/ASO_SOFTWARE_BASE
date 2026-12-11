@@ -38,15 +38,14 @@ public sealed class ValeCombustibleEditorViewModel : CrudEditorViewModelBase<Val
         Notas = original.Notas;
 
         Stock = stockCombustible.GetAll()
-            .FirstOrDefault(s => s.Nombre.Equals("Diesel", StringComparison.OrdinalIgnoreCase));
-
-        Stock ??= stockCombustible.Add(new StockCombustible
-        {
-            Nombre = "Diesel",
-            CapacidadL = 0,
-            ExistenciaL = 0,
-            Activo = true
-        });
+            .FirstOrDefault(s => s.Nombre.Equals("Diesel", StringComparison.OrdinalIgnoreCase))
+            ?? stockCombustible.Add(new StockCombustible
+            {
+                Nombre = "Diesel",
+                CapacidadL = 0,
+                ExistenciaL = 0,
+                Activo = true
+            });
 
         ActivoSeleccionado = Activos.FirstOrDefault(a => a.Id == original.ActivoId);
     }

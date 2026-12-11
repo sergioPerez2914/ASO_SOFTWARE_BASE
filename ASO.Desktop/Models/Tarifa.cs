@@ -22,8 +22,7 @@ public enum UnidadTarifa
     Viaje,
 
     /// <summary>
-    /// Disponible para el tarifario, todavía sin uso: la remesa no captura distancia.
-    /// PROVISIONAL: pendiente de que el socio defina de dónde sale el kilometraje.
+    /// Distancia entre las lecturas inicial y final del odómetro de una remesa.
     /// </summary>
     Kilometro
 }

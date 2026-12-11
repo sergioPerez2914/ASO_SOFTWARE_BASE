@@ -11,7 +11,7 @@ public enum TipoCosecha
 
 /// <summary>
 /// Estados del documento. <c>Borrador</c> es la ventana de corrección; al confirmar
-/// la remesa queda inmutable; <c>Recibida</c> la marca personal del central al pesar la carga.
+/// la remesa pasa a En proceso; <c>Recibida</c> la marca personal del central al pesar la carga.
 /// </summary>
 public enum EstadoRemesa
 {
@@ -58,6 +58,12 @@ public class Remesa : IEntidad<int>, IDeOrganizacion
 
     public int VehiculoId { get; set; }
     public string VehiculoPlaca { get; set; } = string.Empty;
+    public decimal? OdometroInicioKm { get; set; }
+    public decimal? OdometroLlegadaKm { get; set; }
+    public decimal? KilometrosRecorridos => OdometroInicioKm is >= 0 && OdometroLlegadaKm > OdometroInicioKm
+        ? OdometroLlegadaKm - OdometroInicioKm
+        : null;
+    public string KilometrosTexto => KilometrosRecorridos is { } km ? $"{km:N2} km" : "—";
 
     public int RemeseroId { get; set; }
     public string RemeseroNombre { get; set; } = string.Empty;
@@ -69,6 +75,7 @@ public class Remesa : IEntidad<int>, IDeOrganizacion
 
     // --- Tiempos ---
     public DateTime InicioCarga { get; set; }
+    /// <summary>Opcional en el boleto. El valor predeterminado indica que no se registró.</summary>
     public DateTime FinCarga { get; set; }
 
     /// <summary>La llena personal del CAM en la Pre-Romana, no quien registra la remesa.</summary>
@@ -113,7 +120,7 @@ public class Remesa : IEntidad<int>, IDeOrganizacion
     public string EstadoTexto => Estado switch
     {
         EstadoRemesa.Borrador => "Borrador",
-        EstadoRemesa.Confirmada => "Confirmada",
+        EstadoRemesa.Confirmada => "En proceso",
         EstadoRemesa.Recibida => "Recibida",
         _ => "Anulada"
     };

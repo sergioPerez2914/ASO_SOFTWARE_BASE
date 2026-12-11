@@ -1,0 +1,71 @@
+<UserControl x:Class="ASO.Desktop.Views.TelemetriaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:ASO.Desktop.Controls">
+  <StackPanel>
+    <controls:PageHeader Titulo="{Binding Submodulo.Nombre}"
+                         Descripcion="{Binding Submodulo.Descripcion}" />
+
+    <Border Style="{StaticResource SectionCardStyle}">
+      <StackPanel>
+        <WrapPanel>
+          <controls:FormField Etiqueta="Código o placa" Width="220" Margin="0,0,12,0">
+            <controls:SearchBox Texto="{Binding Busqueda, Mode=TwoWay}" />
+          </controls:FormField>
+          <controls:FormField Etiqueta="Activo" Width="260">
+            <ComboBox Style="{StaticResource FormComboBoxStyle}"
+                      ItemsSource="{Binding ActivosVisibles}" DisplayMemberPath="Etiqueta"
+                      SelectedItem="{Binding ActivoSeleccionado}" IsSynchronizedWithCurrentItem="False" />
+          </controls:FormField>
+        </WrapPanel>
+
+        <WrapPanel Margin="0,4,0,0"
+                   Visibility="{Binding LecturaActual, Converter={StaticResource TextoAVis}}">
+          <TextBlock Text="{Binding LecturaActual}" Style="{StaticResource FormValorCalculadoStyle}"
+                     VerticalAlignment="Center" Margin="0,0,16,0" />
+          <Button Content="Registrar lectura" Style="{StaticResource PrimaryButtonStyle}"
+                  Command="{Binding RegistrarCommand}" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+
+    <TextBlock Text="Historial de lecturas" Style="{StaticResource CardTitleStyle}" Margin="0,16,0,4" />
+
+    <WrapPanel Margin="0,0,0,8">
+      <controls:FormField Etiqueta="Desde" Width="150" Margin="0,0,12,0">
+        <DatePicker Style="{StaticResource FormDatePickerStyle}" SelectedDate="{Binding Desde}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Hasta" Width="150" Margin="0,0,12,0">
+        <DatePicker Style="{StaticResource FormDatePickerStyle}" SelectedDate="{Binding Hasta}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Origen" Width="180">
+        <ComboBox Style="{StaticResource FormComboBoxStyle}"
+                  ItemsSource="{Binding Origenes}" DisplayMemberPath="Nombre"
+                  SelectedItem="{Binding OrigenSeleccionado}" />
+      </controls:FormField>
+    </WrapPanel>
+
+    <Border Style="{StaticResource SectionCardStyle}" Padding="0">
+      <StackPanel>
+        <DataGrid Style="{StaticResource DataGridStyle}" AutoGenerateColumns="False"
+                  MaxHeight="420" ItemsSource="{Binding LecturasVisibles}"
+                  IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False">
+          <DataGrid.Columns>
+            <controls:ColumnaTexto Header="Fecha" Width="16*" MinWidth="128"
+                                   Binding="{Binding Fecha, StringFormat={}{0:dd/MM/yyyy HH:mm}}" />
+            <controls:ColumnaNumero Header="Lectura" Width="12*" MinWidth="88"
+                                    Binding="{Binding Valor, StringFormat={}{0:N2}}" />
+            <controls:ColumnaTexto Header="Unidad" Width="65" Binding="{Binding Unidad}" />
+            <controls:ColumnaTexto Header="Origen" Width="15*" MinWidth="112" Binding="{Binding Origen}" />
+            <controls:ColumnaTexto Header="Referencia" Width="18*" MinWidth="150" Binding="{Binding Referencia}" />
+            <controls:ColumnaTexto Header="Registrado por" Width="16*" MinWidth="125" Binding="{Binding Autor}" />
+            <controls:ColumnaTexto Header="Nota o detalle" Width="23*" MinWidth="160" Binding="{Binding Nota}" />
+          </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Text="{Binding MensajeHistorial}" TextWrapping="Wrap" Margin="16"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   Visibility="{Binding MensajeHistorial, Converter={StaticResource TextoAVis}}" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

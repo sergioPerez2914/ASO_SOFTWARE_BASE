@@ -119,9 +119,11 @@ public class FacturaClienteLinea
     public string NucleoCodigo { get; set; } = string.Empty;
 
     public decimal Toneladas { get; set; }
+    public decimal? CantidadFacturable { get; set; }
+    public UnidadTarifa UnidadFacturable { get; set; } = UnidadTarifa.Tonelada;
     public decimal TarifaMonto { get; set; }
 
-    public decimal Monto => Math.Round(Toneladas * TarifaMonto, 2);
+    public decimal Monto => Math.Round((CantidadFacturable ?? Toneladas) * TarifaMonto, 2);
 
     public string ServicioTexto => Servicio switch
     {
@@ -133,7 +135,9 @@ public class FacturaClienteLinea
 
     public string RemesaTexto => $"Nº {RemesaId}";
 
-    public string ToneladasTexto => $"{Toneladas:N2} t";
+    private string UnidadTexto => UnidadFacturable == UnidadTarifa.Kilometro ? "km" : "t";
+    public string CantidadTexto => $"{CantidadFacturable ?? Toneladas:N2} {UnidadTexto}";
+    public string TarifaTexto => $"{TarifaMonto:N2} / {UnidadTexto}";
 
     public string MontoTexto => Monto.ToString("N2");
 

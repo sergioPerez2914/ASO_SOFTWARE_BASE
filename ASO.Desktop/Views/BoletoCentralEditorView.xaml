@@ -25,7 +25,8 @@
   <StackPanel>
     <TextBlock Text="{Binding ResumenRemesa}" FontSize="{StaticResource FsCaption}" TextWrapping="Wrap"
                Foreground="{DynamicResource TextSecondaryBrush}" />
-    <TextBlock Text="{Binding FinCargaTexto}" FontSize="{StaticResource FsMicro}" Margin="0,4,0,0"
+    <TextBlock Text="{Binding InicioCargaTexto}" FontSize="{StaticResource FsMicro}" Margin="0,4,0,0"
+               Visibility="{Binding InicioCargaTexto, Converter={StaticResource TextoAVis}}"
                Foreground="{DynamicResource TextMutedBrush}" />
 
     <Grid Margin="0,12,0,0">
@@ -45,14 +46,36 @@
                    ToolTip="El número de formulario impreso en el boleto del central" />
         </controls:FormField>
 
-        <TextBlock Text="Llegada al central (fecha y hora)" Style="{StaticResource FormLabelStyle}" />
-        <StackPanel Orientation="Horizontal">
-          <DatePicker Style="{StaticResource FormDatePickerStyle}" Width="150"
-                      SelectedDate="{Binding LlegadaFecha}" />
-          <TextBox Style="{StaticResource FormTextBoxStyle}" Width="70" Margin="8,0,0,0"
-                   Text="{Binding LlegadaHora, UpdateSourceTrigger=PropertyChanged}"
-                   ToolTip="Hora en formato HH:mm" />
-        </StackPanel>
+        <controls:FormField Etiqueta="Fin de carga (opcional)">
+          <WrapPanel>
+            <DatePicker Style="{StaticResource FormDatePickerStyle}" Width="150"
+                        SelectedDate="{Binding FinCargaFecha}" />
+            <TextBox Style="{StaticResource FormTextBoxStyle}" Width="70" Margin="8,0,0,0"
+                     Text="{Binding FinCargaHora, UpdateSourceTrigger=PropertyChanged}"
+                     ToolTip="Hora en formato HH:mm" />
+          </WrapPanel>
+        </controls:FormField>
+
+        <controls:FormField Etiqueta="Llegada al central (fecha y hora)" Requerido="True">
+          <WrapPanel>
+            <DatePicker Style="{StaticResource FormDatePickerStyle}" Width="150"
+                        SelectedDate="{Binding LlegadaFecha}" />
+            <TextBox Style="{StaticResource FormTextBoxStyle}" Width="70" Margin="8,0,0,0"
+                     Text="{Binding LlegadaHora, UpdateSourceTrigger=PropertyChanged}"
+                     ToolTip="Hora en formato HH:mm" />
+          </WrapPanel>
+        </controls:FormField>
+
+        <controls:FormField Etiqueta="Odómetro inicial (km)" Requerido="True">
+          <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="{Binding OdometroInicialRegistrado}"
+                   Text="{Binding OdometroInicialTexto, UpdateSourceTrigger=PropertyChanged}" />
+        </controls:FormField>
+        <controls:FormField Etiqueta="Odómetro de llegada (km)" Requerido="True">
+          <TextBox Style="{StaticResource FormTextBoxStyle}"
+                   Text="{Binding OdometroLlegadaTexto, UpdateSourceTrigger=PropertyChanged}" />
+        </controls:FormField>
+        <TextBlock Text="{Binding KilometrosTexto}" Style="{StaticResource FormValorCalculadoStyle}"
+                   Visibility="{Binding KilometrosTexto, Converter={StaticResource TextoAVis}}" />
 
         <Grid>
           <Grid.ColumnDefinitions>
@@ -207,10 +230,10 @@
 
             <Grid Margin="0,8,0,4">
               <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.3*" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="90" />
-                <ColumnDefinition Width="90" />
-                <ColumnDefinition Width="90" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
               <TextBlock Grid.Column="1" Text="Tarifario" HorizontalAlignment="Right"
                          FontSize="{StaticResource FsMicro}" Foreground="{DynamicResource TextMutedBrush}" />
@@ -225,18 +248,22 @@
                 <DataTemplate>
                   <Grid Margin="0,4">
                     <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="1.3*" />
                       <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="90" />
-                      <ColumnDefinition Width="90" />
-                      <ColumnDefinition Width="90" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="{Binding Servicio}" FontSize="{StaticResource FsBody}"
+                               TextWrapping="Wrap" Margin="0,0,4,0"
                                Foreground="{DynamicResource TextPrimaryBrush}" />
                     <TextBlock Grid.Column="1" Text="{Binding EsperadoTexto}" HorizontalAlignment="Right"
+                               TextWrapping="Wrap" TextAlignment="Right" Margin="4,0,0,0"
                                FontSize="{StaticResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" />
                     <TextBlock Grid.Column="2" Text="{Binding DeclaradoTexto}" HorizontalAlignment="Right"
+                               TextWrapping="Wrap" TextAlignment="Right" Margin="4,0,0,0"
                                FontSize="{StaticResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <TextBlock Grid.Column="3" Text="{Binding DiferenciaTexto}" Style="{StaticResource DiferenciaStyle}" />
+                    <TextBlock Grid.Column="3" Text="{Binding DiferenciaTexto}" Style="{StaticResource DiferenciaStyle}"
+                               TextWrapping="Wrap" TextAlignment="Right" Margin="4,0,0,0" />
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>

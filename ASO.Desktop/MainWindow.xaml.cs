@@ -108,8 +108,7 @@ public partial class MainWindow : Window
     {
         SesionActual.Instancia.CerrarSesion();
 
-        var login = new LoginView();
-        if (login.ShowDialog() == true)
+        if (EscalaVentana.MostrarDialogo(new LoginView(), this))
         {
             var nuevaVentana = new MainWindow();
             Application.Current.MainWindow = nuevaVentana;
@@ -178,6 +177,7 @@ public partial class MainWindow : Window
             ["Operaciones.Fincas"] = (m, s) => new FincasViewModel(m, s),
             ["Flota.Gestion"] = (m, s) => new GestionFlotaViewModel(m, s),
             ["Flota.Mantenimiento"] = (m, s) => new MantenimientoViewModel(m, s),
+            [TelemetriaService.Submodulo] = (m, s) => new TelemetriaViewModel(m, s),
             ["Inventario.Repuestos"] = (m, s) => new RepuestosViewModel(m, s),
             ["Inventario.Combustible"] = (m, s) => new CombustibleViewModel(m, s),
             ["Inventario.Producto"] = (m, s) => new ProductoViewModel(m, s),

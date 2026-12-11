@@ -129,16 +129,18 @@ public sealed class SeguimientoService
         yield return Crear(remesa.Id, TipoEventoOperacion.Registro, remesa.FechaCreacion,
             $"Remesa Nº {remesa.Id} registrada — {remesa.FincaNombre}, {remesa.UbicacionTexto}.");
 
-        yield return Crear(remesa.Id, TipoEventoOperacion.InicioCarga, remesa.InicioCarga,
-            $"Comienza la carga en {remesa.UbicacionTexto} (cosecha {remesa.TipoCosechaTexto.ToLowerInvariant()}). " +
-            $"Operador {remesa.OperadorNombre}, tractorista {remesa.TractoristaNombre}.");
+        if (remesa.InicioCarga != default)
+            yield return Crear(remesa.Id, TipoEventoOperacion.InicioCarga, remesa.InicioCarga,
+                $"Comienza la carga en {remesa.UbicacionTexto} (cosecha {remesa.TipoCosechaTexto.ToLowerInvariant()}). " +
+                $"Operador {remesa.OperadorNombre}, tractorista {remesa.TractoristaNombre}.");
 
-        yield return Crear(remesa.Id, TipoEventoOperacion.FinCarga, remesa.FinCarga,
-            $"Carga completa en la unidad {remesa.VehiculoPlaca}, a cargo de {remesa.ChoferNombre}.");
+        if (remesa.FinCarga != default)
+            yield return Crear(remesa.Id, TipoEventoOperacion.FinCarga, remesa.FinCarga,
+                $"Carga completa en la unidad {remesa.VehiculoPlaca}, a cargo de {remesa.ChoferNombre}.");
 
         if (remesa.FechaConfirmacion is { } confirmacion)
             yield return Crear(remesa.Id, TipoEventoOperacion.Confirmacion, confirmacion,
-                "El documento queda inmutable y cuenta para la liquidación.");
+                "La remesa pasa a En proceso y queda pendiente del boleto del central.");
 
         if (remesa.LlegadaCentral is { } llegada)
         {
@@ -360,8 +362,10 @@ public sealed class SeguimientoService
                 yield return new DatoEvento("Tractorista", remesa.TractoristaNombre);
                 yield return new DatoEvento("Chofer", remesa.ChoferNombre);
                 yield return new DatoEvento("Unidad", remesa.VehiculoPlaca);
-                yield return new DatoEvento("Inicio de carga", remesa.InicioCarga.ToString("dd/MM/yyyy HH:mm"));
-                yield return new DatoEvento("Fin de carga", remesa.FinCarga.ToString("dd/MM/yyyy HH:mm"));
+                if (remesa.InicioCarga != default)
+                    yield return new DatoEvento("Inicio de carga", remesa.InicioCarga.ToString("dd/MM/yyyy HH:mm"));
+                if (remesa.FinCarga != default)
+                    yield return new DatoEvento("Fin de carga", remesa.FinCarga.ToString("dd/MM/yyyy HH:mm"));
                 break;
 
             case TipoEventoOperacion.LlegadaCentral:

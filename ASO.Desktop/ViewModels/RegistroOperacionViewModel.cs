@@ -64,6 +64,10 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
         CargarBoletoCommand = new RelayCommand(CargarBoleto,
             () => SelectedItem is { } r && _servicio.PuedeCargarBoleto(r) && _solicitudes.PuedeIntentar(Permisos.Remesas.Recepcion));
 
+        CompletarOdometrosCommand = new RelayCommand(CompletarOdometros,
+            () => SelectedItem is { } r && _servicio.PuedeCompletarOdometros(r) &&
+                _sesionActual.Puede(Permisos.Remesas.RegularizarOdometro));
+
         // Consultar el boleto no pide permiso: quien ve la remesa puede leer su papel, mismo
         // criterio que la ficha de un evento en Seguimiento.
         VerBoletoCommand = new RelayCommand(VerBoleto, () => SelectedItem is not null);
@@ -80,6 +84,7 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
     public ICommand ConfirmarCommand { get; }
     public ICommand AnularCommand { get; }
     public ICommand CargarBoletoCommand { get; }
+    public ICommand CompletarOdometrosCommand { get; }
     public ICommand VerBoletoCommand { get; }
     public ICommand CambiarFiltroEstadoCommand { get; }
 
@@ -110,14 +115,15 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
         CreadoPorId = _sesionActual.UsuarioActual?.Id ?? 0
     };
 
-    /// <summary>
-    /// El alta y la edición no piden lo mismo. Al crear, lo único que se sabe es cuándo empezó la
-    /// carga; el resto del papel se conoce después y se completa con "Editar" antes de confirmar.
-    /// </summary>
     protected override CrudEditorViewModelBase<Remesa> CrearEditor(Remesa item)
-        => item.Id == 0
-            ? new NuevaRemesaEditorViewModel(item)
-            : new RemesaEditorViewModel(item, _fincas, _personal, _vehiculos);
+        => new RemesaEditorViewModel(item, _fincas, _personal, _vehiculos);
+
+    protected override void Agregar()
+    {
+        var editor = CrearEditor(CrearNuevo());
+        if (_dialogos.MostrarEditor(editor))
+            Aplicar(() => _servicio.CrearBorrador(editor.ObtenerResultado()));
+    }
 
     // Una remesa deja de ser editable en cuanto se confirma.
     protected override bool PuedeEditar(Remesa item) => _servicio.PuedeEditar(item);
@@ -129,11 +135,23 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
         if (SelectedItem is not { } remesa)
             return;
 
-        if (!_dialogos.Confirmar("Confirmar remesa",
-                $"¿Confirmar la remesa Nº {remesa.Id}? Después de confirmarla no se podrá editar."))
+        if (!RemesaService.EstaCompleta(remesa, out var faltantes, exigirOdometro: false))
+        {
+            _dialogos.Informar("Remesas", $"Complete los datos del borrador antes de confirmar: {faltantes}.");
             return;
+        }
 
-        Aplicar(() => _servicio.Confirmar(remesa));
+        if (remesa.OdometroInicioKm is null)
+        {
+            var editor = new ConfirmarRemesaEditorViewModel(remesa);
+            if (_dialogos.MostrarEditor(editor))
+                Aplicar(() => _servicio.Confirmar(remesa, editor.OdometroInicial));
+        }
+        else if (_dialogos.Confirmar("Confirmar remesa",
+                     $"¿Confirmar la remesa Nº {remesa.Id}? Pasará a En proceso."))
+        {
+            Aplicar(() => _servicio.Confirmar(remesa));
+        }
     }
 
     /// <summary>Como se ve la remesa en la bandeja del administrador, congelado al solicitar.</summary>
@@ -178,7 +196,17 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
             return;
 
         Aplicar(() => _servicio.RegistrarBoleto(remesa, editor.Llegada, editor.PesoBrutoT, editor.TaraT,
-                                                editor.Boleto));
+            editor.Boleto, editor.OdometroInicial, editor.OdometroLlegada, editor.FinCarga));
+    }
+
+    private void CompletarOdometros()
+    {
+        if (SelectedItem is not { } remesa)
+            return;
+
+        var editor = new CompletarOdometrosEditorViewModel(remesa);
+        if (_dialogos.MostrarEditor(editor))
+            Aplicar(() => _servicio.CompletarOdometros(remesa, editor.Inicio, editor.Llegada, editor.Motivo));
     }
 
     /// <summary>

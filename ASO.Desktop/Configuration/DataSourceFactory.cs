@@ -23,6 +23,7 @@ public static class DataSourceFactory
     private static IPersonalCampoDataSource? _personalCampo;
     private static IEventoOperacionDataSource? _eventosOperacion;
     private static IActivoFlotaDataSource? _activosFlota;
+    private static ILecturaTelemetriaDataSource? _lecturasTelemetria;
     private static IMantenimientoRegistroDataSource? _mantenimientos;
     private static IReglaMantenimientoDataSource? _reglasMantenimiento;
     private static ITarifaDataSource? _tarifas;
@@ -72,6 +73,9 @@ public static class DataSourceFactory
 
     public static IActivoFlotaDataSource CrearActivosFlota() =>
         _activosFlota ??= new SqlActivoFlotaDataSource();
+
+    public static ILecturaTelemetriaDataSource CrearLecturasTelemetria() =>
+        _lecturasTelemetria ??= new SqlLecturaTelemetriaDataSource();
 
     public static IMantenimientoRegistroDataSource CrearMantenimientos() =>
         _mantenimientos ??= new SqlMantenimientoRegistroDataSource();

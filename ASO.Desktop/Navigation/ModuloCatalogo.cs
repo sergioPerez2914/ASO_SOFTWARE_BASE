@@ -78,7 +78,7 @@ public static class ModuloCatalogo
                     "Ficha e historial de cada máquina y vehículo.", Iconos.GestionFlota),
                 new Submodulo("Flota.Mantenimiento", "Mantenimiento",
                     "Registro de mantenimientos y revisiones recomendadas por uso.", Iconos.Mantenimiento),
-                new Submodulo("Flota.Telemetria", "Telemetría",
+                new Submodulo(Services.TelemetriaService.Submodulo, "Telemetría",
                     "Horómetros, odómetros y lecturas de campo.", Iconos.Telemetria)
             ]),
 

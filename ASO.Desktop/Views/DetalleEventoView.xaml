@@ -6,27 +6,23 @@
              mc:Ignorable="d"
              d:DesignWidth="520">
 
-  <!-- La ventana es SizeToContent="Height" y no se puede redimensionar, así que el scroll tiene
-       que vivir aquí: una petición con motivo largo desbordaría la pantalla. -->
-  <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto">
-    <ItemsControl ItemsSource="{Binding Datos}">
-      <ItemsControl.ItemTemplate>
-        <DataTemplate>
-          <Grid Margin="0,0,0,8">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" MinWidth="150" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+  <ItemsControl ItemsSource="{Binding Datos}">
+    <ItemsControl.ItemTemplate>
+      <DataTemplate>
+        <Grid Margin="0,0,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="150" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
 
-            <TextBlock Grid.Column="0" Text="{Binding Etiqueta}"
-                       Style="{StaticResource FormLabelStyle}" Margin="0,0,12,0" />
+          <TextBlock Grid.Column="0" Text="{Binding Etiqueta}" TextWrapping="Wrap"
+                     Style="{StaticResource FormLabelStyle}" Margin="0,0,12,0" />
 
-            <TextBlock Grid.Column="1" Text="{Binding Valor}" TextWrapping="Wrap"
-                       FontSize="{StaticResource FsBody}"
-                       Foreground="{DynamicResource TextPrimaryBrush}" />
-          </Grid>
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
-  </ScrollViewer>
+          <TextBlock Grid.Column="1" Text="{Binding Valor}" TextWrapping="Wrap"
+                     FontSize="{StaticResource FsBody}"
+                     Foreground="{DynamicResource TextPrimaryBrush}" />
+        </Grid>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
 </UserControl>

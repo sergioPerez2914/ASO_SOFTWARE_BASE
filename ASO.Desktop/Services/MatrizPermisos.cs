@@ -64,7 +64,7 @@ public static class MatrizPermisos
         Permisos.Ver("Operaciones.Seguimiento"),
         Permisos.Ver("Flota.Gestion"),
         Permisos.Ver("Flota.Mantenimiento"),
-        Permisos.Ver("Flota.Telemetria"),
+        Permisos.Ver(TelemetriaService.Submodulo),
         Permisos.Ver("Inventario.Combustible"),
         Permisos.Ver("Inventario.Compras"),
         Permisos.Ver("Nomina.Horarios"),
@@ -78,6 +78,7 @@ public static class MatrizPermisos
 
         Permisos.Flota.CambiarEstado,
         Permisos.Mantenimiento.Registrar,
+        Permisos.Telemetria.RegistrarLectura,
 
         Permisos.Combustible.Crear,
         Permisos.Combustible.Editar,

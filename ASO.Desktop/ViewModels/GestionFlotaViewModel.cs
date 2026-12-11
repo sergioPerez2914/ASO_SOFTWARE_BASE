@@ -267,7 +267,7 @@ public sealed class GestionFlotaViewModel : PantallaViewModelBase
 
         try
         {
-            _idActivoASeleccionar = _flota.Actualizar(editor.ObtenerResultado()).Id;
+            _idActivoASeleccionar = _flota.Actualizar(editor.ObtenerResultado(), actual).Id;
         }
         catch (InvalidOperationException ex)
         {

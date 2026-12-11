@@ -44,7 +44,7 @@ resumen y se despliega su lista de submódulos en el menú lateral.
 | Módulo | Submódulos | Estado |
 |---|---|---|
 | Operaciones | Registro de Operación · Seguimiento · Fincas | funcionales |
-| Flota | Gestión de Flota · Mantenimiento · **Telemetría** | funcionales, salvo Telemetría (pendiente) |
+| Flota | Gestión de Flota · Mantenimiento · Telemetría | funcionales |
 | Inventario | Repuestos · Combustible · Producto · **Compras** | funcionales |
 | Nómina | Liquidaciones · Empleados · Gestión de Horarios | funcionales |
 | Finanzas | Cuentas por Cobrar · Cuentas por Pagar · Tarifas · Banco | funcionales |
@@ -60,7 +60,9 @@ no es trabajo del día. La lista que sí las incluye a las cuatro es `TodosLosFi
 que usar para permisos y resolución de claves — con `Fijados`, `Ver.Configuracion` no existiría en la
 matriz y no habría forma de quitarle la sección a nadie.
 
-**De los 18 submódulos hay 17 construidos del todo; falta solo Flota · Telemetría.**
+**Flota · Telemetría** permite consultar por activo las lecturas de vales confirmados, mantenimientos y
+capturas de campo. Registrar una lectura de campo guarda el historial y adelanta el instrumento en
+la misma transacción.
 Banco se construyó el 2026-08-26 (ver su sección más abajo): es un libro interno de entradas y
 salidas, sin conexión con ningún banco, y la pregunta de cómo llega el extracto real quedó
 resuelta por la vía manual — se cuadra a mano con la marca de conciliado.
@@ -368,23 +370,21 @@ Lo que se hizo en el refinamiento, y por qué:
 
 ## Operaciones · el boleto del central cierra la remesa (2026-09-02)
 
-Antes la remesa se abría con ~18 campos de una sentada y se cerraba con tres (llegada, bruto,
-tara). Las dos puntas cambiaron:
-
-- **El alta solo pregunta el inicio de carga** (`NuevaRemesaEditorViewModel`). Es lo único que se
-  sabe en el campo cuando arranca la carga; lo demás se completa con "Editar", que sigue abriendo
-  el formulario largo de siempre (`RemesaEditorViewModel`). `RegistroOperacionViewModel.CrearEditor`
-  ramifica por `item.Id == 0`. **La normativa se sigue cumpliendo donde toca**:
-  `RemesaService.EstaCompleta` no deja confirmar un documento a medias y enumera qué falta —
-  ya trataba `default` y `0` como faltante, así que no hizo falta tocarla.
+- **Nueva remesa** abre el formulario completo. Con la gandola y el inicio de carga se puede
+  guardar un borrador y completar los demás datos antes de confirmar.
+- **Confirmar** pide el odómetro inicial si falta y pasa la remesa a **En proceso**. Cambiar de
+  gandola en un borrador vuelve a dejar la lectura pendiente.
+- **La llegada registra el segundo odómetro.** El recorrido es llegada menos inicio y alimenta
+  Telemetría y el cobro por kilómetro. Para una remesa anterior pendiente de facturar, «Completar
+  odómetros» permite registrar las lecturas respaldadas y deja constancia del motivo.
 - **Cerrar la remesa exige el boleto que emite el central** (`Models/BoletoCentral.cs`, tipo
   *owned* de `Remesa`, con la migración `Fase27_BoletoCentral` que suma columnas `Boleto_*`
   nullable a `Remesas`). Los campos salen del ejemplar de `docs/boleto.pdf`: número de formulario,
   calidad (ATR, fibra, pureza, trash mineral y vegetal) y los montos que el central reconoce —
   caña entregada, seis descuentos (corte, alza y empuje, transporte, administración, rural,
   investigación) y valor líquido. `RemesaService.RegistrarRecepcion` pasó a ser
-  `RegistrarBoleto`; el estado terminal sigue siendo `Recibida` (no se agregó ni se renombró
-  ningún estado) y el permiso sigue siendo `Remesas.Recepcion`.
+  `RegistrarBoleto`; la remesa queda **Recibida**. En ese paso también se puede registrar la fecha
+  y hora de fin de carga. El permiso es `Remesas.Recepcion`.
 - **El pesaje NO se mudó al boleto.** `PesoBrutoT`/`TaraT`/`PesoNetoT` siguen en `Remesa` porque
   son las toneladas operativas que leen la facturación, la liquidación y el seguimiento; moverlas
   habría tocado cuatro consumidores y migrado las filas existentes sin ganar nada. La fecha del
@@ -397,8 +397,8 @@ tara). Las dos puntas cambiaron:
   reclamar**. La comparación vive en el ViewModel del editor y no en `RemesaService` a propósito —
   es un dato para reclamarle al central, no una regla del documento. Sin tarifario cargado se
   muestra por qué no se puede comparar y el boleto se registra igual.
-- **La calidad es informativa**: el cobro sigue siendo tarifa × toneladas netas. Se captura desde
-  ya para que el día que el socio defina la fórmula del ATR los datos estén desde el principio.
+- **La calidad es informativa.** La facturación aplica la tarifa vigente a la recepción sobre
+  toneladas netas para corte y alza y empuje, y sobre kilómetros recorridos para transporte.
 - **Los descuentos habituales vienen precargados** (2026-11-27): Corte 8,28 · Alza y empuje 1,09 ·
   Administración 0,32 · Rural 0,30 · Investigación 0,20, constantes en
   `BoletoCentralEditorViewModel` porque el central los repite en cada boleto. Son una precarga,
@@ -794,11 +794,10 @@ Lo que hace falta para cerrarlas:
 5. Si el chofer lleva núcleo (C.O.D) y si una persona puede estar en los dos padrones.
 6. ~~Qué pasa con las remesas confirmadas **sin pesaje**~~ — resuelto el 2026-09-02: no hay remesa
    cerrada sin pesaje, porque cerrarla exige el boleto del central (ver "Operaciones · el boleto"
-   más abajo). Una remesa confirmada y sin boleto se queda en Confirmada, a la vista.
+   más abajo). Una remesa confirmada y pendiente de boleto aparece En proceso.
 7. Cliente único vs. maestro de clientes, plazo de crédito real, y el tratamiento de notas de crédito
    y reverso de cobros.
-8. Medición de la cisterna (contómetro vs. aforo) y de dónde saldría el kilometraje para la unidad
-   `Kilometro` de las tarifas.
+8. Medición de la cisterna (contómetro vs. aforo).
 9. **Cómo se rastrean las presentaciones reales de aceite/combustible** (barril, garrafa): hoy
    `StockCombustible` es una existencia general por producto, sin envase — ver "Inventario · Compras"
    más arriba.
@@ -883,8 +882,8 @@ tiene un método `Editar` que valide `Zafra.Editar`.
    mercancía). Queda el cotejo a tres vías (OC + Recepción + factura del proveedor) antes de que la
    deuda aparezca en Cuentas por Pagar — recién ahí se retira `RecargaCombustible`. Ver "Inventario ·
    Compras" más arriba.
-4. **Flota · Telemetría**, el único submódulo sin construir. Es también lo que permitiría desglosar el
-   L/ton por máquina y frente, hoy calculado solo de forma global.
+4. **Consumo por máquina y frente.** Definir cómo se atribuye cada vale a sus remesas para desglosar
+   el indicador de L/ton.
    Con Banco construido, el otro frente natural de Finanzas es el **cotejo a tres vías**: hoy la
    deuda con el proveedor solo existe si alguien teclea la `FacturaProveedor` a mano, así que una
    orden de compra aprobada por 50.000 sigue siendo invisible para el libro.

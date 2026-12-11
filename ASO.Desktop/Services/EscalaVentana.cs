@@ -1,17 +1,12 @@
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 
 namespace ASO.Desktop.Services;
 
 /// <summary>
-/// La escala de la interfaz, aplicada a una ventana cualquiera.
-///
-/// Existía solo dentro de <c>MainWindow</c>, sobre el <c>Grid</c> raíz, así que alcanzaba al shell
-/// y a nada más: a 125 % el menú y las tablas crecían, pero los treinta editores CRUD, el inicio
-/// de sesión y el primer arranque —que son <c>Window</c> propias— se quedaban a 100 %. Quien sube
-/// la escala lo hace porque no ve bien, y justo los formularios donde se escribe seguían pequeños.
-///
-/// La escala es lógica, no de DPI: se multiplica con el escalado de Windows en vez de sustituirlo.
+/// Escala lógica de la interfaz y dimensionado inicial de las ventanas modales.
 /// </summary>
 public static class EscalaVentana
 {
@@ -29,33 +24,99 @@ public static class EscalaVentana
     }
 
     /// <summary>
-    /// Escala el contenido de una ventana secundaria y ajusta su ancho para que quepa.
-    ///
-    /// El ancho hay que tocarlo a mano porque el editor CRUD llega con uno fijo
-    /// (<c>ServicioDialogo</c> lo asigna desde <c>AnchoEditor</c>) y con <c>ResizeMode="NoResize"</c>:
-    /// escalando solo el contenido, el formulario crecería dentro de una ventana que no crece y
-    /// quedaría cortado, sin manera de arrastrar el borde para recuperarlo.
-    ///
-    /// Se aplica una vez al abrir, y no se suscribe a cambios: son ventanas modales que viven lo
-    /// que dura una edición, y la escala se cambia desde Configuración, que no está abierta a la
-    /// vez que una de ellas.
+    /// Ajusta el tamaño antes de mostrar la ventana para que WPF la centre con sus límites definitivos.
     /// </summary>
-    public static void Aplicar(Window ventana)
+    public static bool MostrarDialogo(Window ventana, Window? propietario = null)
     {
-        var factor = Factor;
-        if (factor == 1)
-            return;
+        ventana.Owner = propietario;
+        ventana.WindowStartupLocation = propietario is null
+            ? WindowStartupLocation.CenterScreen
+            : WindowStartupLocation.CenterOwner;
 
-        if (ventana.Content is FrameworkElement raiz)
+        var factor = Factor;
+        if (factor != 1 && ventana.Content is FrameworkElement raiz)
             raiz.LayoutTransform = new ScaleTransform(factor, factor);
 
-        if (!double.IsNaN(ventana.Width))
-            ventana.Width *= factor;
+        var area = ObtenerAreaTrabajo(propietario ?? ventana);
+        ventana.MaxWidth = Math.Min(ventana.MaxWidth * factor, area.Width);
+        ventana.MaxHeight = Math.Min(ventana.MaxHeight * factor, area.Height);
+        ventana.MinWidth = Math.Min(ventana.MinWidth, ventana.MaxWidth);
+        ventana.MinHeight = Math.Min(ventana.MinHeight, ventana.MaxHeight);
+        // Math.Min conserva NaN (Auto) para que SizeToContent mida el formulario.
+        ventana.Width = Math.Min(ventana.Width * factor, ventana.MaxWidth);
+        ventana.Height = Math.Min(ventana.Height * factor, ventana.MaxHeight);
+        ventana.SizeChanged += MantenerVisibleAlCrecer;
 
-        if (!double.IsNaN(ventana.Height))
-            ventana.Height *= factor;
-
-        if (ventana.MaxWidth is > 0 and < double.PositiveInfinity)
-            ventana.MaxWidth *= factor;
+        return ventana.ShowDialog() == true;
     }
+
+    private static void MantenerVisibleAlCrecer(object sender, SizeChangedEventArgs e)
+    {
+        var ventana = (Window)sender;
+        if (!ventana.IsLoaded || ventana.WindowState != WindowState.Normal ||
+            ventana.SizeToContent != SizeToContent.Height || e.NewSize.Height <= e.PreviousSize.Height)
+            return;
+
+        // WPF conserva la posición al crecer por contenido (por ejemplo, al aparecer un error).
+        var area = ObtenerAreaTrabajo(ventana);
+        var tope = Math.Max(area.Top, area.Bottom - e.NewSize.Height);
+        if (ventana.Top > tope)
+            ventana.Top = tope;
+    }
+
+    private static Rect ObtenerAreaTrabajo(Window referencia)
+    {
+        const uint monitorMasCercano = 2;
+        var handle = new WindowInteropHelper(referencia).Handle;
+        var monitor = IntPtr.Zero;
+        if (handle != IntPtr.Zero)
+            monitor = MonitorFromWindow(handle, monitorMasCercano);
+        else if (GetCursorPos(out var cursor))
+            monitor = MonitorFromPoint(cursor, monitorMasCercano);
+
+        var info = new MonitorInfo { Tamano = Marshal.SizeOf<MonitorInfo>() };
+        if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info))
+            return SystemParameters.WorkArea;
+
+        var dpi = VisualTreeHelper.GetDpi(referencia);
+        return new Rect(
+            info.AreaTrabajo.Izquierda / dpi.DpiScaleX,
+            info.AreaTrabajo.Arriba / dpi.DpiScaleY,
+            (info.AreaTrabajo.Derecha - info.AreaTrabajo.Izquierda) / dpi.DpiScaleX,
+            (info.AreaTrabajo.Abajo - info.AreaTrabajo.Arriba) / dpi.DpiScaleY);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Punto
+    {
+        public int X, Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rectangulo
+    {
+        public int Izquierda, Arriba, Derecha, Abajo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Tamano;
+        public Rectangulo AreaTotal, AreaTrabajo;
+        public uint Indicadores;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr ventana, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(Punto punto, uint flags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out Punto punto);
+
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
 }

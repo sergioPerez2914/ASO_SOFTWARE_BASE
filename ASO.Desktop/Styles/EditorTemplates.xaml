@@ -1,5 +1,7 @@
 ﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:ASO.Desktop.Controls"
+                    xmlns:services="clr-namespace:ASO.Desktop.Services"
                     xmlns:vm="clr-namespace:ASO.Desktop.ViewModels"
                     xmlns:views="clr-namespace:ASO.Desktop.Views">
 
@@ -11,12 +13,41 @@
     <views:RemesaEditorView />
   </DataTemplate>
 
-  <DataTemplate DataType="{x:Type vm:NuevaRemesaEditorViewModel}">
-    <views:NuevaRemesaEditorView />
+  <DataTemplate DataType="{x:Type vm:ConfirmarRemesaEditorViewModel}">
+    <StackPanel>
+      <TextBlock Text="{Binding Placa}" Style="{StaticResource FormValorCalculadoStyle}" TextWrapping="Wrap" />
+      <controls:FormField Etiqueta="Odómetro inicial (km)" Requerido="True">
+        <TextBox Style="{StaticResource FormTextBoxStyle}"
+                 Text="{Binding OdometroTexto, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
+      <TextBlock Text="Al confirmar, la remesa pasa a En proceso."
+                 FontSize="{StaticResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}"
+                 TextWrapping="Wrap" Margin="0,8,0,0" />
+    </StackPanel>
   </DataTemplate>
 
   <DataTemplate DataType="{x:Type vm:BoletoCentralEditorViewModel}">
     <views:BoletoCentralEditorView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type vm:CompletarOdometrosEditorViewModel}">
+    <StackPanel>
+      <TextBlock Text="{Binding Placa}" Style="{StaticResource FormValorCalculadoStyle}" TextWrapping="Wrap" />
+      <controls:FormField Etiqueta="Odómetro inicial (km)" Requerido="True">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="{Binding InicioRegistrado}"
+                 Text="{Binding InicioTexto, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Odómetro de llegada (km)" Requerido="True">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="{Binding LlegadaRegistrada}"
+                 Text="{Binding LlegadaTexto, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Motivo y fuente de las lecturas" Requerido="True">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" AcceptsReturn="True" TextWrapping="Wrap"
+                 MinLines="3" MaxLines="5" VerticalScrollBarVisibility="Auto"
+                 MaxLength="{x:Static services:OdometroRemesa.MaximoMotivo}"
+                 Text="{Binding Motivo, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
+    </StackPanel>
   </DataTemplate>
 
   <DataTemplate DataType="{x:Type vm:AnularRemesaEditorViewModel}">
@@ -46,6 +77,10 @@
 
   <DataTemplate DataType="{x:Type vm:MantenimientoEditorViewModel}">
     <views:MantenimientoEditorView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type vm:LecturaTelemetriaEditorViewModel}">
+    <views:LecturaTelemetriaEditorView />
   </DataTemplate>
 
   <DataTemplate DataType="{x:Type vm:EmpleadoEditorViewModel}">

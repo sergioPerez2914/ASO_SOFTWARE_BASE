@@ -76,7 +76,7 @@ ASO/
 | Módulo | Submódulos |
 |---|---|
 | Operaciones | Registro de Operación · Seguimiento · Fincas |
-| Flota | Gestión de Flota · Mantenimiento · Telemetría *(pendiente)* |
+| Flota | Gestión de Flota · Mantenimiento · Telemetría |
 | Inventario | Repuestos · Combustible · Producto · Compras |
 | Nómina | Liquidaciones · Empleados · Gestión de Horarios |
 | Finanzas | Cuentas por Cobrar · Cuentas por Pagar · Tarifas · Banco |
@@ -101,7 +101,7 @@ y tablones.
 
 ## Estado del proyecto
 
-De los 17 submódulos hay 16 construidos; falta solo **Flota · Telemetría**. Las entidades de dominio
+**Flota · Telemetría** reúne lecturas de campo, vales confirmados y mantenimientos por activo. Las entidades de dominio
 persisten en SQL Server (EF Core Migrations) y los datos están aislados por núcleo. La matriz de
 roles y permisos está conectada: los comandos que piden un permiso ahora lo exigen de verdad.
 

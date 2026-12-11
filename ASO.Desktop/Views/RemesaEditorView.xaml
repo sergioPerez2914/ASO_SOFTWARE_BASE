@@ -113,10 +113,15 @@
       </StackPanel>
 
       <StackPanel Grid.Row="2" Grid.Column="2">
-        <controls:FormField Etiqueta="Placa de la unidad">
+        <controls:FormField Etiqueta="Placa de la unidad" Requerido="True">
           <ComboBox Style="{StaticResource FormComboBoxStyle}"
                     ItemsSource="{Binding Vehiculos}" DisplayMemberPath="Etiqueta"
                     SelectedItem="{Binding VehiculoSeleccionado}" />
+        </controls:FormField>
+        <controls:FormField Etiqueta="Odómetro inicial (km)"
+                            Visibility="{Binding EsEdicion, Converter={StaticResource BoolToVis}}">
+          <TextBox Style="{StaticResource FormTextBoxStyle}"
+                   Text="{Binding OdometroTexto, UpdateSourceTrigger=PropertyChanged}" />
         </controls:FormField>
       </StackPanel>
     </Grid>
@@ -140,40 +145,14 @@
       </TextBlock>
     </StackPanel>
 
-    <!-- Tiempos de carga -->
-    <TextBlock Text="Tiempos de carga" Style="{StaticResource SeccionStyle}" />
-    <Grid>
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="16" />
-        <ColumnDefinition Width="*" />
-      </Grid.ColumnDefinitions>
-
-      <StackPanel Grid.Column="0">
-        <TextBlock Text="Inicio de carga (fecha y hora)" Style="{StaticResource FormLabelStyle}" />
-        <StackPanel Orientation="Horizontal">
-          <DatePicker Style="{StaticResource FormDatePickerStyle}" Width="150"
-                      SelectedDate="{Binding InicioCargaFecha}" />
-          <TextBox Style="{StaticResource FormTextBoxStyle}" Width="70" Margin="8,0,0,0"
-                   Text="{Binding InicioCargaHora, UpdateSourceTrigger=PropertyChanged}"
-                   ToolTip="Hora en formato HH:mm" />
-        </StackPanel>
-      </StackPanel>
-
-      <StackPanel Grid.Column="2">
-        <TextBlock Text="Finaliza carga (fecha y hora)" Style="{StaticResource FormLabelStyle}" />
-        <StackPanel Orientation="Horizontal">
-          <DatePicker Style="{StaticResource FormDatePickerStyle}" Width="150"
-                      SelectedDate="{Binding FinCargaFecha}" />
-          <TextBox Style="{StaticResource FormTextBoxStyle}" Width="70" Margin="8,0,0,0"
-                   Text="{Binding FinCargaHora, UpdateSourceTrigger=PropertyChanged}"
-                   ToolTip="Hora en formato HH:mm" />
-        </StackPanel>
-      </StackPanel>
-    </Grid>
-
-    <TextBlock Text="La llegada al central y el pesaje los registra personal del CAM en la recepción."
-               FontSize="{StaticResource FsCaption}" Foreground="{DynamicResource TextMutedBrush}"
-               TextWrapping="Wrap" Margin="0,12,0,0" />
+    <controls:FormField Etiqueta="Inicio de carga (fecha y hora)" Requerido="True" Margin="0,12,0,0">
+      <WrapPanel>
+        <DatePicker Style="{StaticResource FormDatePickerStyle}" Width="150"
+                    SelectedDate="{Binding InicioCargaFecha}" />
+        <TextBox Style="{StaticResource FormTextBoxStyle}" Width="70" Margin="8,0,0,0"
+                 Text="{Binding InicioCargaHora, UpdateSourceTrigger=PropertyChanged}"
+                 ToolTip="Hora en formato HH:mm" />
+      </WrapPanel>
+    </controls:FormField>
   </StackPanel>
 </UserControl>

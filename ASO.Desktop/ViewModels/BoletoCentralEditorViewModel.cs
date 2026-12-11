@@ -52,7 +52,12 @@ public sealed class BoletoCentralEditorViewModel : CrudEditorViewModelBase
     {
         _remesa = remesa;
         _tarifas = tarifas;
-        LlegadaFecha = remesa.FinCarga.Date;
+        _odometroInicialTexto = remesa.OdometroInicioKm?.ToString("0.##") ?? string.Empty;
+        if (remesa.FinCarga != default)
+        {
+            FinCargaFecha = remesa.FinCarga.Date;
+            FinCargaHora = remesa.FinCarga.ToString("HH:mm", CultureInfo.InvariantCulture);
+        }
         _descuentoCorteTexto = FormatoMonto(DescuentoCorteHabitual);
         _descuentoAlzaEmpujeTexto = FormatoMonto(DescuentoAlzaEmpujeHabitual);
         _descuentoAdministracionTexto = FormatoMonto(DescuentoAdministracionHabitual);
@@ -69,7 +74,35 @@ public sealed class BoletoCentralEditorViewModel : CrudEditorViewModelBase
     public string ResumenRemesa =>
         $"{_remesa.FincaCodigoCam} · {_remesa.FincaNombre} — {_remesa.UbicacionTexto} — Placa {_remesa.VehiculoPlaca}";
 
-    public string FinCargaTexto => $"Fin de carga: {_remesa.FinCarga:dd/MM/yyyy HH:mm}";
+    public string InicioCargaTexto => _remesa.InicioCarga != default
+        ? $"Inicio de carga: {_remesa.InicioCarga:dd/MM/yyyy HH:mm}"
+        : string.Empty;
+
+    public bool OdometroInicialRegistrado => _remesa.OdometroInicioKm is not null;
+
+    private string _odometroInicialTexto = string.Empty;
+    public string OdometroInicialTexto
+    {
+        get => _odometroInicialTexto;
+        set { if (SetProperty(ref _odometroInicialTexto, value)) ActualizarKilometros(); }
+    }
+
+    private string _odometroLlegadaTexto = string.Empty;
+    public string OdometroLlegadaTexto
+    {
+        get => _odometroLlegadaTexto;
+        set { if (SetProperty(ref _odometroLlegadaTexto, value)) ActualizarKilometros(); }
+    }
+
+    public string KilometrosTexto => TryOdometros(out var inicio, out var llegada, out _)
+        ? $"{llegada - inicio:N2} km recorridos"
+        : string.Empty;
+
+    private void ActualizarKilometros()
+    {
+        OnPropertyChanged(nameof(KilometrosTexto));
+        RecalcularComparacion();
+    }
 
     // --- Identificación y llegada ---
 
@@ -97,6 +130,9 @@ public sealed class BoletoCentralEditorViewModel : CrudEditorViewModelBase
         get => _llegadaHora;
         set => SetProperty(ref _llegadaHora, value);
     }
+
+    public DateTime? FinCargaFecha { get; set; }
+    public string FinCargaHora { get; set; } = string.Empty;
 
     // --- Pesaje ---
 
@@ -232,12 +268,23 @@ public sealed class BoletoCentralEditorViewModel : CrudEditorViewModelBase
             return;
         }
 
+        if (!TryOdometros(out var inicio, out var llegada, out _))
+        {
+            Comparacion = [];
+            HayDiferencia = false;
+            AvisoComparacion = "Complete los odómetros para calcular el cobro de transporte.";
+            return;
+        }
+
+        var remesaConRecorrido = _remesa.Clonar();
+        remesaConRecorrido.OdometroInicioKm = inicio;
+        remesaConRecorrido.OdometroLlegadaKm = llegada;
         var fecha = LlegadaFecha?.Date ?? DateTime.Today;
 
         IReadOnlyList<CobroDeServicio> cobros;
         try
         {
-            cobros = _tarifas.CalcularCobroPorServicio(_remesa, bruto - tara, fecha);
+            cobros = _tarifas.CalcularCobroPorServicio(remesaConRecorrido, bruto - tara, fecha);
         }
         catch (InvalidOperationException ex)
         {
@@ -279,8 +326,11 @@ public sealed class BoletoCentralEditorViewModel : CrudEditorViewModelBase
 
     // Valores ya parseados, para que el ViewModel de la lista no vuelva a interpretar texto.
     public DateTime Llegada { get; private set; }
+    public DateTime? FinCarga { get; private set; }
     public decimal PesoBrutoT { get; private set; }
     public decimal TaraT { get; private set; }
+    public decimal OdometroInicial { get; private set; }
+    public decimal OdometroLlegada { get; private set; }
     public BoletoCentral Boleto { get; private set; } = new();
 
     private static bool TryNumero(string texto, out decimal valor)
@@ -312,11 +362,25 @@ public sealed class BoletoCentralEditorViewModel : CrudEditorViewModelBase
         }
 
         var llegada = LlegadaFecha.Value.Date + hora;
-        if (llegada < _remesa.FinCarga)
+        DateTime? finCarga = null;
+        if (FinCargaFecha is not null || !string.IsNullOrWhiteSpace(FinCargaHora))
         {
-            error = "La llegada al central no puede ser anterior al fin de carga.";
-            return false;
+            if (FinCargaFecha is null ||
+                !TimeSpan.TryParseExact(FinCargaHora?.Trim(), FormatoHora, CultureInfo.InvariantCulture, out var horaFin))
+            {
+                error = "Indique la fecha y la hora de fin de carga (HH:mm), o deje ambos campos vacíos.";
+                return false;
+            }
+
+            finCarga = FinCargaFecha.Value.Date + horaFin;
         }
+
+        error = RemesaService.ErrorTiemposRecepcion(_remesa, llegada, finCarga);
+        if (error is not null)
+            return false;
+
+        if (!TryOdometros(out var odometroInicial, out var odometroLlegada, out error))
+            return false;
 
         if (!TryNumero(PesoBrutoTexto, out var bruto) || !TryNumero(TaraTexto, out var tara))
         {
@@ -343,8 +407,11 @@ public sealed class BoletoCentralEditorViewModel : CrudEditorViewModelBase
         }
 
         Llegada = llegada;
+        FinCarga = finCarga;
         PesoBrutoT = bruto;
         TaraT = tara;
+        OdometroInicial = odometroInicial;
+        OdometroLlegada = odometroLlegada;
         Boleto = new BoletoCentral
         {
             Numero = Numero.Trim(),
@@ -365,6 +432,21 @@ public sealed class BoletoCentralEditorViewModel : CrudEditorViewModelBase
 
         error = null;
         return true;
+    }
+
+    private bool TryOdometros(out decimal inicio, out decimal llegada, out string? error)
+    {
+        inicio = _remesa.OdometroInicioKm.GetValueOrDefault();
+        llegada = default;
+        if ((_remesa.OdometroInicioKm is null && !OdometroRemesa.TryLeer(OdometroInicialTexto, out inicio)) ||
+            !OdometroRemesa.TryLeer(OdometroLlegadaTexto, out llegada))
+        {
+            error = OdometroRemesa.FormatoEsperado;
+            return false;
+        }
+
+        error = OdometroRemesa.ErrorRecorrido(inicio, llegada);
+        return error is null;
     }
 
     /// <summary>

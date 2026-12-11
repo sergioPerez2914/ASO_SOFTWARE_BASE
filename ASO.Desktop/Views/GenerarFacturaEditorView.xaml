@@ -35,12 +35,17 @@
             <DataTemplate>
               <Border Padding="8,8" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
                       Visibility="{Binding Visible, Converter={StaticResource BoolToVis}}">
-                <CheckBox IsChecked="{Binding IsSeleccionada}" Cursor="Hand" VerticalContentAlignment="Center">
+                <CheckBox IsChecked="{Binding IsSeleccionada}" IsEnabled="{Binding PuedeFacturarse}"
+                          Cursor="Hand" VerticalContentAlignment="Center">
                   <StackPanel Margin="8,0,0,0">
                     <TextBlock Text="{Binding Descripcion}" FontSize="{StaticResource FsBody}" FontWeight="{StaticResource FwMedium}"
+                               TextWrapping="Wrap"
                                Foreground="{DynamicResource TextPrimaryBrush}" />
                     <TextBlock Text="{Binding Detalle}" FontSize="{StaticResource FsCaption}" TextWrapping="Wrap"
                                Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBlock Text="{Binding Bloqueo}" TextWrapping="Wrap" FontSize="{StaticResource FsCaption}"
+                               Foreground="{DynamicResource DangerTextBrush}"
+                               Visibility="{Binding Bloqueo, Converter={StaticResource TextoAVis}}" />
                   </StackPanel>
                 </CheckBox>
               </Border>
@@ -50,10 +55,10 @@
       </ScrollViewer>
     </Border>
 
-    <TextBlock Text="{Binding TotalTexto}" FontSize="{StaticResource FsBody}" FontWeight="{StaticResource FwMedium}" Margin="0,8,0,0"
+    <TextBlock Text="{Binding TotalTexto}" FontSize="{StaticResource FsBody}" FontWeight="{StaticResource FwMedium}" Margin="0,8,0,0" TextWrapping="Wrap"
                Foreground="{DynamicResource TextPrimaryBrush}" />
 
-    <TextBlock Text="El estimado usa las tarifas de cobro vigentes hoy; la factura aplica la tarifa vigente a la fecha en que se recibió cada remesa."
+    <TextBlock Text="El estimado usa la tarifa que regía al recibirse cada remesa. El transporte se calcula por kilómetro."
                FontSize="{StaticResource FsCaption}" TextWrapping="Wrap" Margin="0,8,0,0"
                Foreground="{DynamicResource TextMutedBrush}" />
   </StackPanel>

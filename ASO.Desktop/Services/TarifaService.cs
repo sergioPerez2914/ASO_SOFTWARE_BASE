@@ -6,14 +6,14 @@ using ASO.Desktop.Models;
 namespace ASO.Desktop.Services;
 
 /// <summary>
-/// Lo que se cobra por un servicio de una remesa: toneladas × tarifa vigente, con el núcleo que
+/// Lo que se cobra por un servicio de una remesa: cantidad × tarifa vigente, con el núcleo que
 /// lo prestó. El monto va redondeado igual que en la línea de factura, para que comparar el
 /// estimado contra la factura emitida no arroje diferencias de céntimos.
 /// </summary>
 public readonly record struct CobroDeServicio(ServicioZafra Servicio, string NucleoCodigo,
-                                              decimal Toneladas, decimal TarifaMonto)
+                                              decimal Cantidad, UnidadTarifa Unidad, decimal TarifaMonto)
 {
-    public decimal Monto => Math.Round(Toneladas * TarifaMonto, 2);
+    public decimal Monto => Math.Round(Cantidad * TarifaMonto, 2);
 }
 
 /// <summary>
@@ -61,7 +61,8 @@ public sealed class TarifaService
         {
             var que = ambito == AmbitoTarifa.Cobro ? "cobro" : "pago por destajo";
             throw new InvalidOperationException(
-                $"No hay tarifa de {que} vigente para «{TextoServicio(servicio)}» al {fecha:dd/MM/yyyy}. " +
+                $"No hay tarifa de {que} vigente para «{TextoServicio(servicio)}»" +
+                $"{(unidad == UnidadTarifa.Kilometro ? " por kilómetro" : string.Empty)} al {fecha:dd/MM/yyyy}. " +
                 "Configúrela en Finanzas · Tarifas.");
         }
 
@@ -78,19 +79,20 @@ public sealed class TarifaService
     /// mismo, y la comparación dejaría de servir para reclamar.
     /// </summary>
     public IReadOnlyList<CobroDeServicio> CalcularCobroPorServicio(Remesa remesa, decimal toneladas,
-                                                                  DateTime fecha) =>
-        [.. ServiciosDe(remesa).Select(s => new CobroDeServicio(
-            s.Servicio,
-            s.Nucleo,
-            toneladas,
-            ExigirVigente(s.Servicio, AmbitoTarifa.Cobro, fecha, UnidadTarifa.Tonelada).MontoPorUnidad))];
-
-    /// <summary>Los tres servicios de una remesa, cada uno con el núcleo que lo prestó.</summary>
-    private static IEnumerable<(ServicioZafra Servicio, string Nucleo)> ServiciosDe(Remesa remesa)
+                                                                  DateTime fecha)
     {
-        yield return (ServicioZafra.Corte, remesa.NucleoCorteCodigo);
-        yield return (ServicioZafra.AlzaEmpuje, remesa.NucleoAlzaEmpujeCodigo);
-        yield return (ServicioZafra.Transporte, remesa.NucleoTransporteCodigo);
+        var km = remesa.KilometrosRecorridos ?? throw new InvalidOperationException(
+            $"Complete los odómetros de la remesa N.º {remesa.Id} para calcular el transporte.");
+        return
+        [
+            Cobro(ServicioZafra.Corte, remesa.NucleoCorteCodigo, toneladas, UnidadTarifa.Tonelada),
+            Cobro(ServicioZafra.AlzaEmpuje, remesa.NucleoAlzaEmpujeCodigo, toneladas, UnidadTarifa.Tonelada),
+            Cobro(ServicioZafra.Transporte, remesa.NucleoTransporteCodigo, km, UnidadTarifa.Kilometro)
+        ];
+
+        CobroDeServicio Cobro(ServicioZafra servicio, string nucleo, decimal cantidad, UnidadTarifa unidad)
+            => new(servicio, nucleo, cantidad, unidad,
+                ExigirVigente(servicio, AmbitoTarifa.Cobro, fecha, unidad).MontoPorUnidad);
     }
 
     /// <summary>

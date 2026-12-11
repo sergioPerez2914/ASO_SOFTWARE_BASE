@@ -40,14 +40,13 @@ public sealed class FlotaService
         return _activos.Add(activo);
     }
 
-    public ActivoFlota Actualizar(ActivoFlota activo)
+    public ActivoFlota Actualizar(ActivoFlota activo, ActivoFlota original)
     {
         if (!_sesion.Puede(Permisos.Flota.Editar))
             throw new InvalidOperationException("No tienes permiso para editar activos de flota.");
 
         Validar(activo);
-        _activos.Update(activo);
-        return activo;
+        return _activos.ActualizarFicha(activo, original);
     }
 
     /// <summary>El estado es situación operativa, no dato de ficha: se cambia por comando.</summary>
@@ -61,16 +60,16 @@ public sealed class FlotaService
 
         var actualizado = activo.Clonar();
         actualizado.Estado = nuevoEstado;
-        _activos.Update(actualizado);
+        _activos.CambiarEstado(activo.Id, nuevoEstado);
         return actualizado;
     }
 
     /// <summary>
     /// Historial de uso, descendente por fecha. Transporte: derivado de las remesas de
-    /// Operaciones (incluidas las anuladas: también son historia de la unidad). Máquinas:
+    /// Operaciones con su recorrido en kilómetros (incluidas las anuladas). Máquinas:
     /// lecturas de horómetro capturadas con los mantenimientos. A ambos se suman los vales de
     /// combustible confirmados, que son la fuente más frecuente de lecturas del instrumento
-    /// (el detalle por sensor llegará con Telemetría).
+    /// (el historial de lecturas por instrumento se consulta en Telemetría).
     /// </summary>
     public IReadOnlyList<UsoActivoItem> ObtenerHistorialUso(ActivoFlota activo)
     {
@@ -81,7 +80,9 @@ public sealed class FlotaService
                 {
                     Fecha = r.InicioCarga,
                     Titulo = $"Remesa Nº {r.Id} — {r.FincaNombre}",
-                    Detalle = $"Carga {FormatearDuracion(r.FinCarga - r.InicioCarga)}" +
+                    Detalle = (r.KilometrosRecorridos is not null
+                                  ? $"Recorrido {r.KilometrosTexto}"
+                                  : "Recorrido sin registrar") +
                               (r.PesoNetoT is { } neto ? $" · Neto {neto:N2} t" : string.Empty),
                     Remesa = r
                 })
@@ -125,9 +126,6 @@ public sealed class FlotaService
         if (activo.Anio != 0 && (activo.Anio < 1980 || activo.Anio > DateTime.Today.Year + 1))
             throw new InvalidOperationException($"El año debe estar entre 1980 y {DateTime.Today.Year + 1}.");
     }
-
-    private static string FormatearDuracion(TimeSpan duracion)
-        => $"{(int)duracion.TotalHours} h {duracion.Minutes:D2} min";
 }
 
 /// <summary>Fila del historial de uso de un activo. <see cref="Remesa"/> viene solo en transporte.</summary>

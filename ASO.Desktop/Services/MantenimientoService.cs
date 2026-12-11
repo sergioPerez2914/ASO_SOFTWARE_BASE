@@ -81,14 +81,7 @@ public sealed class MantenimientoService
 
         // 2. Actualizar la lectura del activo si el trabajo trajo una.
         if (registro.LecturaUso is { } nuevaLectura)
-        {
-            var actualizado = activo.Clonar();
-            if (activo.EsTransporte)
-                actualizado.OdometroKm = nuevaLectura;
-            else
-                actualizado.HorometroHoras = nuevaLectura;
-            _activos.Update(actualizado);
-        }
+            _activos.AvanzarLectura(activo.Id, activo.EsTransporte, nuevaLectura);
 
         // 3. Publicar el evento en el seguimiento de la remesa vinculada. Lleva el Id del
         //    registro guardado para que la ficha del evento pueda abrir el trabajo completo.

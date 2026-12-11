@@ -117,7 +117,7 @@
                                        Command="{Binding CambiarFiltroEstadoCommand}">
                 <ComboBoxItem Content="Todas" />
                 <ComboBoxItem Content="Borrador" />
-                <ComboBoxItem Content="Confirmada" />
+                <ComboBoxItem Content="En proceso" />
                 <ComboBoxItem Content="Recibida" />
                 <ComboBoxItem Content="Anulada" />
               </controls:FiltroDropdown>
