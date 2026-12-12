@@ -29,7 +29,7 @@ public sealed class ValeCombustibleEditorViewModel : CrudEditorViewModelBase<Val
     {
         _original = original;
 
-        Activos = activos.GetAll().OrderBy(a => a.Codigo).ToList();
+        Activos = activos.GetAll().Where(a => a.Tipo != TipoActivo.Remolque).OrderBy(a => a.Codigo).ToList();
 
         Fecha = original.Fecha == default ? DateTime.Today : original.Fecha;
         Litros = original.Litros == 0 ? string.Empty : original.Litros.ToString("0.##");

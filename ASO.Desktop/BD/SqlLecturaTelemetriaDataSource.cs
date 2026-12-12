@@ -33,7 +33,7 @@ public sealed class SqlLecturaTelemetriaDataSource : ILecturaTelemetriaDataSourc
             if (!actualizada)
             {
                 var activo = db.ActivosFlota.AsNoTracking().SingleOrDefault(a => a.Id == lectura.ActivoId);
-                if (activo is null || activo.EsTransporte != lectura.EsTransporte)
+                if (activo is null || !activo.TieneInstrumento || activo.EsTransporte != lectura.EsTransporte)
                     throw new InvalidOperationException("El activo ya no está disponible con esa unidad de lectura.");
 
                 throw new InvalidOperationException($"La lectura debe ser igual o mayor que la actual ({activo.UsoTexto}).");

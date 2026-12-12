@@ -74,7 +74,7 @@ public sealed class LiquidacionService
         var yaLiquidadas = RemesasYaLiquidadas(SujetoLiquidacion.Nucleo, nucleoCodigo);
 
         var candidatas = _remesas.GetAll()
-            .Where(r => r.Estado is EstadoRemesa.Confirmada or EstadoRemesa.Recibida)
+            .Where(r => r.Estado == EstadoRemesa.Recibida && r.PesoNetoT is > 0)
             .Where(r => EnPeriodo(r, desde, hasta))
             .Where(r => !yaLiquidadas.Contains(r.Id))
             .ToList();

@@ -26,6 +26,9 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
     private readonly IFincaDataSource _fincas;
     private readonly IPersonalCampoDataSource _personal;
     private readonly IActivoFlotaDataSource _vehiculos;
+    private readonly IRemesaDataSource _remesas;
+    private readonly FlotaService _flota;
+    private readonly NucleoColaboradorService _colaboradores;
 
     /// <summary>Lo usa el boleto para comparar lo que reconoce el central con lo que dice el tarifario.</summary>
     private readonly TarifaService _tarifas;
@@ -44,13 +47,16 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
                                        ISesionActual sesion)
         : base(modulo, submodulo, remesas, dialogos, sesion)
     {
-        _servicio = new RemesaService(remesas, DataSourceFactory.CrearEventosOperacion(), sesion);
         _dialogos = dialogos;
         _sesionActual = sesion;
         _solicitudes = new SolicitudesDeCambio(sesion, dialogos);
         _fincas = DataSourceFactory.CrearFincas();
         _personal = DataSourceFactory.CrearPersonalCampo();
         _vehiculos = DataSourceFactory.CrearActivosFlota();
+        _remesas = remesas;
+        _colaboradores = new NucleoColaboradorService(DataSourceFactory.CrearNucleosColaboradores(), sesion);
+        _servicio = new RemesaService(remesas, DataSourceFactory.CrearEventosOperacion(), _vehiculos, sesion, _colaboradores);
+        _flota = new FlotaService(_vehiculos, remesas, DataSourceFactory.CrearMantenimientos(), null, sesion);
         _tarifas = new TarifaService(DataSourceFactory.CrearTarifas(), sesion);
 
         ConfirmarCommand = new RelayCommand(Confirmar,
@@ -63,14 +69,12 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
 
         CargarBoletoCommand = new RelayCommand(CargarBoleto,
             () => SelectedItem is { } r && _servicio.PuedeCargarBoleto(r) && _solicitudes.PuedeIntentar(Permisos.Remesas.Recepcion));
-
-        CompletarOdometrosCommand = new RelayCommand(CompletarOdometros,
-            () => SelectedItem is { } r && _servicio.PuedeCompletarOdometros(r) &&
-                _sesionActual.Puede(Permisos.Remesas.RegularizarOdometro));
-
         // Consultar el boleto no pide permiso: quien ve la remesa puede leer su papel, mismo
         // criterio que la ficha de un evento en Seguimiento.
         VerBoletoCommand = new RelayCommand(VerBoleto, () => SelectedItem is not null);
+        RevisarPrestadoresCommand = new RelayCommand(RevisarPrestadores,
+            () => SelectedItem is { Estado: EstadoRemesa.Recibida, Facturada: false, ServiciosConfirmadosParaCobro: null }
+                && _sesionActual.Puede(Permisos.Finanzas.Facturar));
 
         CambiarFiltroEstadoCommand = new RelayCommand<string>(filtro =>
         {
@@ -84,8 +88,8 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
     public ICommand ConfirmarCommand { get; }
     public ICommand AnularCommand { get; }
     public ICommand CargarBoletoCommand { get; }
-    public ICommand CompletarOdometrosCommand { get; }
     public ICommand VerBoletoCommand { get; }
+    public ICommand RevisarPrestadoresCommand { get; }
     public ICommand CambiarFiltroEstadoCommand { get; }
 
     protected override string ModuloPermiso => "Remesas";
@@ -100,6 +104,8 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
            || Contiene(item.FincaCodigoCam, texto)
            || Contiene(item.FincaNombre, texto)
            || Contiene(item.VehiculoPlaca, texto)
+           || Contiene(item.RemolquePlaca ?? string.Empty, texto)
+           || Contiene(item.OrdenCosecha, texto)
            || Contiene(item.OperadorNombre, texto)
            || Contiene(item.TractoristaNombre, texto)
            || Contiene(item.ChoferNombre, texto)
@@ -116,7 +122,7 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
     };
 
     protected override CrudEditorViewModelBase<Remesa> CrearEditor(Remesa item)
-        => new RemesaEditorViewModel(item, _fincas, _personal, _vehiculos);
+        => new RemesaEditorViewModel(item, _fincas, _personal, _vehiculos, _flota, _colaboradores, _dialogos, _solicitudes, _servicio);
 
     protected override void Agregar()
     {
@@ -135,23 +141,38 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
         if (SelectedItem is not { } remesa)
             return;
 
-        if (!RemesaService.EstaCompleta(remesa, out var faltantes, exigirOdometro: false))
+        if (!RemesaService.EstaCompleta(remesa, out var faltantes))
         {
             _dialogos.Informar("Remesas", $"Complete los datos del borrador antes de confirmar: {faltantes}.");
             return;
         }
 
-        if (remesa.OdometroInicioKm is null)
+        try
         {
-            var editor = new ConfirmarRemesaEditorViewModel(remesa);
+            var servicios = _servicio.ServiciosParaConfirmacion(remesa);
+            _servicio.ValidarLecturasIniciales(remesa, servicios);
+            var editor = new ConfirmarRemesaEditorViewModel(remesa, servicios);
             if (_dialogos.MostrarEditor(editor))
-                Aplicar(() => _servicio.Confirmar(remesa, editor.OdometroInicial));
+                Aplicar(() => _servicio.Confirmar(remesa));
         }
-        else if (_dialogos.Confirmar("Confirmar remesa",
-                     $"¿Confirmar la remesa Nº {remesa.Id}? Pasará a En proceso."))
+        catch (InvalidOperationException ex)
         {
-            Aplicar(() => _servicio.Confirmar(remesa));
+            _dialogos.Informar("Remesas", ex.Message);
         }
+    }
+
+    private void RevisarPrestadores()
+    {
+        if (SelectedItem is not { } remesa)
+            return;
+        if (!_servicio.PuedeRevisarPrestadores(remesa))
+        {
+            _dialogos.Informar("Prestadores", "Los prestadores de esta remesa ya se pueden identificar.");
+            return;
+        }
+        var editor = new RevisarPrestadoresEditorViewModel(remesa.Id, _colaboradores.ClasificarPrestadores(remesa));
+        if (_dialogos.MostrarEditor(editor))
+            Aplicar(() => _servicio.RevisarPrestadores(remesa, editor.Decisiones, editor.Motivo));
     }
 
     /// <summary>Como se ve la remesa en la bandeja del administrador, congelado al solicitar.</summary>
@@ -191,22 +212,51 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
             return;
         }
 
-        var editor = new BoletoCentralEditorViewModel(remesa, _tarifas);
-        if (!_dialogos.MostrarEditor(editor))
+        if (remesa.UsaBoletosPorUnidad)
+        {
+            if (remesa.VersionPesaje is null)
+            {
+                var primera = MostrarPesaje(remesa, UnidadBoletoPesaje.Chuto);
+                if (primera is null)
+                    return;
+                remesa = primera;
+            }
+            MostrarPesaje(remesa, UnidadBoletoPesaje.Remolque);
             return;
+        }
 
-        Aplicar(() => _servicio.RegistrarBoleto(remesa, editor.Llegada, editor.PesoBrutoT, editor.TaraT,
-            editor.Boleto, editor.OdometroInicial, editor.OdometroLlegada, editor.FinCarga));
+        try
+        {
+            var editor = new BoletoCentralEditorViewModel(remesa, _tarifas, _colaboradores.ResolverServiciosPropios(remesa),
+                _servicio, _dialogos);
+            if (_dialogos.MostrarEditor(editor))
+                Aplicar(() => _servicio.RegistrarBoleto(remesa, editor.Llegada, editor.PesoBrutoT, editor.TaraT,
+                    editor.Boleto, editor.FinCarga, editor.Lecturas));
+        }
+        catch (InvalidOperationException ex)
+        {
+            _dialogos.Informar("Boleto del central", ex.Message);
+        }
     }
 
-    private void CompletarOdometros()
+    private Remesa? MostrarPesaje(Remesa remesa, UnidadBoletoPesaje unidad)
     {
-        if (SelectedItem is not { } remesa)
-            return;
+        BoletoPesajeEditorViewModel editor;
+        try
+        {
+            editor = new BoletoPesajeEditorViewModel(remesa, unidad, _servicio, _dialogos);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _dialogos.Informar("Boleto de pesaje", ex.Message);
+            return null;
+        }
 
-        var editor = new CompletarOdometrosEditorViewModel(remesa);
-        if (_dialogos.MostrarEditor(editor))
-            Aplicar(() => _servicio.CompletarOdometros(remesa, editor.Inicio, editor.Llegada, editor.Motivo));
+        if (!_dialogos.MostrarEditor(editor) || editor.Guardada is not { } guardada)
+            return null;
+
+        SeleccionarTrasRecargar(guardada.Id);
+        return guardada;
     }
 
     /// <summary>
@@ -217,6 +267,12 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
     {
         if (SelectedItem is not { } remesa)
             return;
+
+        if (remesa.VersionPesaje.HasValue)
+        {
+            _dialogos.MostrarEditor(new DetalleBoletosPesajeViewModel(remesa, _remesas, _sesionActual, _dialogos));
+            return;
+        }
 
         if (remesa.Boleto is null)
         {

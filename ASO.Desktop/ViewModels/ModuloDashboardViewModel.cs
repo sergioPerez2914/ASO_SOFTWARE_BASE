@@ -252,7 +252,7 @@ public sealed class ModuloDashboardViewModel : ViewModelBase, IRecargable
             DataSourceFactory.CrearRemesas(),
             new TarifaService(DataSourceFactory.CrearTarifas(), sesion),
             DataSourceFactory.CrearEventosOperacion(),
-            banco, sesion);
+            banco, sesion, new NucleoColaboradorService(DataSourceFactory.CrearNucleosColaboradores(), sesion));
 
         var pagar = new CuentasPorPagarService(DataSourceFactory.CrearFacturasProveedor(), banco, sesion);
 

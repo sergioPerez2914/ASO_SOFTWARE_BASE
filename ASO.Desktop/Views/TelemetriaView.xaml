@@ -24,12 +24,13 @@
           <TextBlock Text="{Binding LecturaActual}" Style="{StaticResource FormValorCalculadoStyle}"
                      VerticalAlignment="Center" Margin="0,0,16,0" />
           <Button Content="Registrar lectura" Style="{StaticResource PrimaryButtonStyle}"
+                  Visibility="{Binding MostrarRegistro, Converter={StaticResource BoolToVis}}"
                   Command="{Binding RegistrarCommand}" />
         </WrapPanel>
       </StackPanel>
     </Border>
 
-    <TextBlock Text="Historial de lecturas" Style="{StaticResource CardTitleStyle}" Margin="0,16,0,4" />
+    <TextBlock Text="{Binding TituloHistorial}" Style="{StaticResource CardTitleStyle}" Margin="0,16,0,4" />
 
     <WrapPanel Margin="0,0,0,8">
       <controls:FormField Etiqueta="Desde" Width="150" Margin="0,0,12,0">
@@ -38,7 +39,8 @@
       <controls:FormField Etiqueta="Hasta" Width="150" Margin="0,0,12,0">
         <DatePicker Style="{StaticResource FormDatePickerStyle}" SelectedDate="{Binding Hasta}" />
       </controls:FormField>
-      <controls:FormField Etiqueta="Origen" Width="180">
+      <controls:FormField Etiqueta="Origen" Width="180"
+                          Visibility="{Binding MostrarLecturas, Converter={StaticResource BoolToVis}}">
         <ComboBox Style="{StaticResource FormComboBoxStyle}"
                   ItemsSource="{Binding Origenes}" DisplayMemberPath="Nombre"
                   SelectedItem="{Binding OrigenSeleccionado}" />
@@ -48,6 +50,7 @@
     <Border Style="{StaticResource SectionCardStyle}" Padding="0">
       <StackPanel>
         <DataGrid Style="{StaticResource DataGridStyle}" AutoGenerateColumns="False"
+                  Visibility="{Binding MostrarLecturas, Converter={StaticResource BoolToVis}}"
                   MaxHeight="420" ItemsSource="{Binding LecturasVisibles}"
                   IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False">
           <DataGrid.Columns>
@@ -60,6 +63,19 @@
             <controls:ColumnaTexto Header="Referencia" Width="18*" MinWidth="150" Binding="{Binding Referencia}" />
             <controls:ColumnaTexto Header="Registrado por" Width="16*" MinWidth="125" Binding="{Binding Autor}" />
             <controls:ColumnaTexto Header="Nota o detalle" Width="23*" MinWidth="160" Binding="{Binding Nota}" />
+          </DataGrid.Columns>
+        </DataGrid>
+        <DataGrid Style="{StaticResource DataGridStyle}" AutoGenerateColumns="False"
+                  Visibility="{Binding EsRemolque, Converter={StaticResource BoolToVis}}"
+                  MaxHeight="420" ItemsSource="{Binding RecorridosVisibles}"
+                  IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False">
+          <DataGrid.Columns>
+            <controls:ColumnaTexto Header="Llegada al central" Width="2*" MinWidth="140"
+                                   Binding="{Binding Fecha, StringFormat={}{0:dd/MM/yyyy HH:mm}}" />
+            <controls:ColumnaTexto Header="Remesa Nº" Width="*" MinWidth="95" Binding="{Binding RemesaId}" />
+            <controls:ColumnaTexto Header="Placa del chuto" Width="*" MinWidth="105" Binding="{Binding ChutoPlaca}" />
+            <controls:ColumnaNumero Header="Km estimados" Width="*" MinWidth="105"
+                                    Binding="{Binding Kilometros, StringFormat={}{0:N2}}" />
           </DataGrid.Columns>
         </DataGrid>
         <TextBlock Text="{Binding MensajeHistorial}" TextWrapping="Wrap" Margin="16"

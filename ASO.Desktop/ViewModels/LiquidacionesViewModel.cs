@@ -154,7 +154,8 @@ public sealed class LiquidacionesViewModel : PantallaCrudViewModel<Liquidacion, 
 
     private void Generar()
     {
-        var editor = new GenerarLiquidacionEditorViewModel(DataSourceFactory.CrearEmpleados());
+        var colaboradores = new NucleoColaboradorService(DataSourceFactory.CrearNucleosColaboradores(), _sesionActual);
+        var editor = new GenerarLiquidacionEditorViewModel(DataSourceFactory.CrearEmpleados(), colaboradores.ObtenerOpciones());
 
         if (!_dialogos.MostrarEditor(editor))
             return;
@@ -163,8 +164,8 @@ public sealed class LiquidacionesViewModel : PantallaCrudViewModel<Liquidacion, 
         {
             var generada = editor.SujetoTipo == SujetoLiquidacion.Nucleo
                 ? _servicio.GenerarParaNucleo(
-                    Ambito.ExigirCodigoCam(),
-                    Ambito.Actual!.Nombre,
+                    editor.NucleoSeleccionado!.CodigoCam,
+                    editor.NucleoSeleccionado.Nombre,
                     editor.Desde, editor.Hasta,
                     _sesionActual.UsuarioActual?.Id ?? 0)
                 : _servicio.GenerarParaEmpleado(

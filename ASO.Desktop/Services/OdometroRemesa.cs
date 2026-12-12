@@ -5,7 +5,6 @@ namespace ASO.Desktop.Services;
 public static class OdometroRemesa
 {
     public const string FormatoEsperado = "Indique una lectura de odómetro no negativa y con hasta dos decimales.";
-    public const int MaximoMotivo = 380;
 
     public static bool EsValido(decimal valor) =>
         valor is >= 0 and <= 9999999999999999.99m && decimal.Round(valor, 2) == valor;

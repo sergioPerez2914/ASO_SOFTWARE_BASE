@@ -43,6 +43,9 @@ namespace ASO.Desktop.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<bool>("EsDeTerceros")
+                        .HasColumnType("bit");
+
                     b.Property<int>("Estado")
                         .HasColumnType("int");
 
@@ -77,6 +80,11 @@ namespace ASO.Desktop.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<string>("Propietario")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<int>("Tipo")
                         .IsConcurrencyToken()
                         .HasColumnType("int");
@@ -84,6 +92,69 @@ namespace ASO.Desktop.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("ActivosFlota");
+                });
+
+            modelBuilder.Entity("ASO.Desktop.Models.BoletoPesaje", b =>
+                {
+                    b.Property<int>("RemesaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Unidad")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BrutoKg")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("Entrada")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Motorista")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("NumeroEntrada")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Observaciones")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("OperadorBascula")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("OrganizacionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Placa")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("Salida")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("TaraKg")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Transportadora")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Vehiculo")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("RemesaId", "Unidad");
+
+                    b.ToTable("BoletosPesaje");
                 });
 
             modelBuilder.Entity("ASO.Desktop.Models.ConceptoNomina", b =>
@@ -418,6 +489,26 @@ namespace ASO.Desktop.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Fincas");
+                });
+
+            modelBuilder.Entity("ASO.Desktop.Models.FotoBoletoPesaje", b =>
+                {
+                    b.Property<int>("RemesaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Unidad")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("Contenido")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<int>("OrganizacionId")
+                        .HasColumnType("int");
+
+                    b.HasKey("RemesaId", "Unidad");
+
+                    b.ToTable("FotosBoletosPesaje");
                 });
 
             modelBuilder.Entity("ASO.Desktop.Models.InventoryItem", b =>
@@ -907,6 +998,35 @@ namespace ASO.Desktop.Migrations
                     b.ToTable("MovimientosBanco");
                 });
 
+            modelBuilder.Entity("ASO.Desktop.Models.NucleoColaborador", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CodigoCam")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("OrganizacionId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizacionId", "CodigoCam")
+                        .IsUnique();
+
+                    b.ToTable("NucleosColaboradores");
+                });
+
             modelBuilder.Entity("ASO.Desktop.Models.OrdenCompra", b =>
                 {
                     b.Property<int>("Id")
@@ -1343,6 +1463,13 @@ namespace ASO.Desktop.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("AlzadoraCodigo")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int?>("AlzadoraId")
+                        .HasColumnType("int");
+
                     b.Property<int>("ChoferId")
                         .HasColumnType("int");
 
@@ -1351,8 +1478,18 @@ namespace ASO.Desktop.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<string>("CosechadoraCodigo")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int?>("CosechadoraId")
+                        .HasColumnType("int");
+
                     b.Property<int>("CreadoPorId")
                         .HasColumnType("int");
+
+                    b.Property<decimal?>("DistanciaBoletoKm")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("Estado")
                         .HasColumnType("int");
@@ -1385,6 +1522,30 @@ namespace ASO.Desktop.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<decimal?>("HorometroFinAlzadora")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("HorometroFinCosechadora")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("HorometroFinTractor")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("HorometroInicioAlzadora")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("HorometroInicioCosechadora")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("HorometroInicioTractor")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<DateTime>("InicioCarga")
                         .HasColumnType("datetime2");
 
@@ -1415,6 +1576,11 @@ namespace ASO.Desktop.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<string>("NumeroCarga")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<decimal?>("OdometroInicioKm")
                         .HasColumnType("decimal(18,2)");
 
@@ -1434,11 +1600,16 @@ namespace ASO.Desktop.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<string>("OrdenCosecha")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<int>("OrganizacionId")
                         .HasColumnType("int");
 
                     b.Property<decimal?>("PesoBrutoT")
-                        .HasColumnType("decimal(18,2)");
+                        .HasColumnType("decimal(19,3)");
 
                     b.Property<int>("RemeseroId")
                         .HasColumnType("int");
@@ -1448,15 +1619,32 @@ namespace ASO.Desktop.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<int?>("RemolqueId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RemolquePlaca")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("ServiciosConfirmadosParaCobro")
+                        .HasColumnType("int");
+
                     b.Property<string>("TablonNombre")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
                     b.Property<decimal?>("TaraT")
-                        .HasColumnType("decimal(18,2)");
+                        .HasColumnType("decimal(19,3)");
 
                     b.Property<int>("TipoCosecha")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TractorCodigo")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int?>("TractorId")
                         .HasColumnType("int");
 
                     b.Property<int>("TractoristaId")
@@ -1480,7 +1668,18 @@ namespace ASO.Desktop.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<Guid?>("VersionPesaje")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("AlzadoraId", "OrganizacionId");
+
+                    b.HasIndex("CosechadoraId", "OrganizacionId");
+
+                    b.HasIndex("RemolqueId", "OrganizacionId");
+
+                    b.HasIndex("TractorId", "OrganizacionId");
 
                     b.ToTable("Remesas");
                 });
@@ -1852,6 +2051,15 @@ namespace ASO.Desktop.Migrations
                     b.ToTable("Zafras");
                 });
 
+            modelBuilder.Entity("ASO.Desktop.Models.BoletoPesaje", b =>
+                {
+                    b.HasOne("ASO.Desktop.Models.Remesa", null)
+                        .WithMany()
+                        .HasForeignKey("RemesaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ASO.Desktop.Models.CotizacionProveedor", b =>
                 {
                     b.OwnsMany("ASO.Desktop.Models.CotizacionProveedorLinea", "Lineas", b1 =>
@@ -1952,7 +2160,7 @@ namespace ASO.Desktop.Migrations
                             SqlServerPropertyBuilderExtensions.UseIdentityColumn(b1.Property<int>("Id"));
 
                             b1.Property<decimal?>("CantidadFacturable")
-                                .HasColumnType("decimal(18,2)");
+                                .HasColumnType("decimal(19,3)");
 
                             b1.Property<int>("FacturaClienteId")
                                 .HasColumnType("int");
@@ -1980,7 +2188,7 @@ namespace ASO.Desktop.Migrations
                                 .HasColumnType("decimal(18,2)");
 
                             b1.Property<decimal>("Toneladas")
-                                .HasColumnType("decimal(18,2)");
+                                .HasColumnType("decimal(19,3)");
 
                             b1.Property<int>("UnidadFacturable")
                                 .HasColumnType("int");
@@ -2099,6 +2307,15 @@ namespace ASO.Desktop.Migrations
                     b.Navigation("Lotes");
                 });
 
+            modelBuilder.Entity("ASO.Desktop.Models.FotoBoletoPesaje", b =>
+                {
+                    b.HasOne("ASO.Desktop.Models.BoletoPesaje", null)
+                        .WithMany()
+                        .HasForeignKey("RemesaId", "Unidad")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ASO.Desktop.Models.LecturaTelemetria", b =>
                 {
                     b.HasOne("ASO.Desktop.Models.ActivoFlota", null)
@@ -2119,7 +2336,7 @@ namespace ASO.Desktop.Migrations
                             SqlServerPropertyBuilderExtensions.UseIdentityColumn(b1.Property<int>("Id"));
 
                             b1.Property<decimal>("Cantidad")
-                                .HasColumnType("decimal(18,2)");
+                                .HasColumnType("decimal(19,3)");
 
                             b1.Property<string>("Concepto")
                                 .IsRequired()
@@ -2350,6 +2567,26 @@ namespace ASO.Desktop.Migrations
 
             modelBuilder.Entity("ASO.Desktop.Models.Remesa", b =>
                 {
+                    b.HasOne("ASO.Desktop.Models.ActivoFlota", null)
+                        .WithMany()
+                        .HasForeignKey("AlzadoraId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("ASO.Desktop.Models.ActivoFlota", null)
+                        .WithMany()
+                        .HasForeignKey("CosechadoraId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("ASO.Desktop.Models.ActivoFlota", null)
+                        .WithMany()
+                        .HasForeignKey("RemolqueId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("ASO.Desktop.Models.ActivoFlota", null)
+                        .WithMany()
+                        .HasForeignKey("TractorId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.OwnsOne("ASO.Desktop.Models.BoletoCentral", "Boleto", b1 =>
                         {
                             b1.Property<int>("RemesaId")

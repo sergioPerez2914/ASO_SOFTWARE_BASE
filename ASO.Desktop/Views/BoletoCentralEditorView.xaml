@@ -7,21 +7,6 @@
              mc:Ignorable="d"
              d:DesignWidth="900">
 
-  <UserControl.Resources>
-    <!-- Una diferencia contra el tarifario se lee de un vistazo por el color, no leyendo el número. -->
-    <Style x:Key="DiferenciaStyle" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="{StaticResource FsBody}" />
-      <Setter Property="FontWeight" Value="{StaticResource FwMedium}" />
-      <Setter Property="HorizontalAlignment" Value="Right" />
-      <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
-      <Style.Triggers>
-        <DataTrigger Binding="{Binding Cuadra}" Value="True">
-          <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
-        </DataTrigger>
-      </Style.Triggers>
-    </Style>
-  </UserControl.Resources>
-
   <StackPanel>
     <TextBlock Text="{Binding ResumenRemesa}" FontSize="{StaticResource FsCaption}" TextWrapping="Wrap"
                Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -46,7 +31,7 @@
                    ToolTip="El número de formulario impreso en el boleto del central" />
         </controls:FormField>
 
-        <controls:FormField Etiqueta="Fin de carga (opcional)">
+        <controls:FormField Etiqueta="Fin de carga (fecha y hora)" Requerido="{Binding RequiereFinCarga}">
           <WrapPanel>
             <DatePicker Style="{StaticResource FormDatePickerStyle}" Width="150"
                         SelectedDate="{Binding FinCargaFecha}" />
@@ -65,17 +50,6 @@
                      ToolTip="Hora en formato HH:mm" />
           </WrapPanel>
         </controls:FormField>
-
-        <controls:FormField Etiqueta="Odómetro inicial (km)" Requerido="True">
-          <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="{Binding OdometroInicialRegistrado}"
-                   Text="{Binding OdometroInicialTexto, UpdateSourceTrigger=PropertyChanged}" />
-        </controls:FormField>
-        <controls:FormField Etiqueta="Odómetro de llegada (km)" Requerido="True">
-          <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   Text="{Binding OdometroLlegadaTexto, UpdateSourceTrigger=PropertyChanged}" />
-        </controls:FormField>
-        <TextBlock Text="{Binding KilometrosTexto}" Style="{StaticResource FormValorCalculadoStyle}"
-                   Visibility="{Binding KilometrosTexto, Converter={StaticResource TextoAVis}}" />
 
         <Grid>
           <Grid.ColumnDefinitions>
@@ -209,67 +183,7 @@
                    Text="{Binding ValorLiquidoTexto, UpdateSourceTrigger=PropertyChanged}" />
         </controls:FormField>
 
-        <!-- ===== Comparación con el tarifario ===== -->
-        <Border Style="{StaticResource CardStyle}" Margin="0,24,0,0">
-          <StackPanel>
-            <TextBlock Text="¿Cuadra con el tarifario?" Style="{StaticResource CardTitleStyle}" />
-            <TextBlock Text="{Binding AvisoComparacion}" FontSize="{StaticResource FsCaption}"
-                       TextWrapping="Wrap" Margin="0,4,0,0">
-              <TextBlock.Style>
-                <Style TargetType="TextBlock">
-                  <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-                  <Style.Triggers>
-                    <DataTrigger Binding="{Binding HayDiferencia}" Value="True">
-                      <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
-                      <Setter Property="FontWeight" Value="{StaticResource FwMedium}" />
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </TextBlock.Style>
-            </TextBlock>
-
-            <Grid Margin="0,8,0,4">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.3*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-              </Grid.ColumnDefinitions>
-              <TextBlock Grid.Column="1" Text="Tarifario" HorizontalAlignment="Right"
-                         FontSize="{StaticResource FsMicro}" Foreground="{DynamicResource TextMutedBrush}" />
-              <TextBlock Grid.Column="2" Text="Boleto" HorizontalAlignment="Right"
-                         FontSize="{StaticResource FsMicro}" Foreground="{DynamicResource TextMutedBrush}" />
-              <TextBlock Grid.Column="3" Text="Diferencia" HorizontalAlignment="Right"
-                         FontSize="{StaticResource FsMicro}" Foreground="{DynamicResource TextMutedBrush}" />
-            </Grid>
-
-            <ItemsControl ItemsSource="{Binding Comparacion}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <Grid Margin="0,4">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="1.3*" />
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="{Binding Servicio}" FontSize="{StaticResource FsBody}"
-                               TextWrapping="Wrap" Margin="0,0,4,0"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Grid.Column="1" Text="{Binding EsperadoTexto}" HorizontalAlignment="Right"
-                               TextWrapping="Wrap" TextAlignment="Right" Margin="4,0,0,0"
-                               FontSize="{StaticResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <TextBlock Grid.Column="2" Text="{Binding DeclaradoTexto}" HorizontalAlignment="Right"
-                               TextWrapping="Wrap" TextAlignment="Right" Margin="4,0,0,0"
-                               FontSize="{StaticResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <TextBlock Grid.Column="3" Text="{Binding DiferenciaTexto}" Style="{StaticResource DiferenciaStyle}"
-                               TextWrapping="Wrap" TextAlignment="Right" Margin="4,0,0,0" />
-                  </Grid>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </StackPanel>
-        </Border>
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ComparacionTarifarioBoleto}" />
       </StackPanel>
     </Grid>
   </StackPanel>

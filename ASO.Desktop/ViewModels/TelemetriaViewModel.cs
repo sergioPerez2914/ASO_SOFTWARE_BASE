@@ -14,6 +14,7 @@ public sealed class TelemetriaViewModel : PantallaViewModelBase
     private readonly IServicioDialogo _dialogos;
     private IReadOnlyList<ActivoFlota> _activos = [];
     private IReadOnlyList<LecturaHistorial> _historial = [];
+    private IReadOnlyList<RecorridoRemolque> _recorridos = [];
 
     public TelemetriaViewModel(Modulo modulo, Submodulo submodulo)
         : this(modulo, submodulo, new TelemetriaService(DataSourceFactory.CrearActivosFlota(),
@@ -28,7 +29,7 @@ public sealed class TelemetriaViewModel : PantallaViewModelBase
     {
         _servicio = servicio;
         _dialogos = dialogos;
-        RegistrarCommand = new RelayCommand(Registrar, () => ActivoSeleccionado is not null && _servicio.PuedeRegistrar);
+        RegistrarCommand = new RelayCommand(Registrar, () => MostrarRegistro && _servicio.PuedeRegistrar);
         _origenSeleccionado = Origenes[0];
         Recargar();
     }
@@ -36,6 +37,7 @@ public sealed class TelemetriaViewModel : PantallaViewModelBase
     public ICommand RegistrarCommand { get; }
     public IReadOnlyList<ActivoFlota> ActivosVisibles { get; private set; } = [];
     public IReadOnlyList<LecturaHistorial> LecturasVisibles { get; private set; } = [];
+    public IReadOnlyList<RecorridoRemolque> RecorridosVisibles { get; private set; } = [];
     public string MensajeHistorial { get; private set; } = string.Empty;
 
     private ActivoFlota? _activoSeleccionado;
@@ -47,15 +49,26 @@ public sealed class TelemetriaViewModel : PantallaViewModelBase
             if (!SetProperty(ref _activoSeleccionado, value))
                 return;
 
-            OnPropertyChanged(nameof(LecturaActual));
+            OnPropertyChanged(nameof(EsRemolque));
+            OnPropertyChanged(nameof(MostrarLecturas));
+            OnPropertyChanged(nameof(MostrarRegistro));
+            OnPropertyChanged(nameof(TituloHistorial));
             CommandManager.InvalidateRequerySuggested();
-            _historial = value is null ? [] : _servicio.ObtenerHistorial(value.Id);
+            _historial = MostrarRegistro ? _servicio.ObtenerHistorial(value!.Id) : [];
+            _recorridos = EsRemolque ? _servicio.ObtenerRecorridosRemolque(value!.Id) : [];
             AplicarFiltros();
         }
     }
 
+    public bool EsRemolque => ActivoSeleccionado is { Tipo: TipoActivo.Remolque };
+    public bool MostrarLecturas => !EsRemolque;
+    public bool MostrarRegistro => ActivoSeleccionado is { TieneInstrumento: true };
+    public string TituloHistorial => EsRemolque ? "Recorridos en remesas" : "Historial de lecturas";
+
     public string LecturaActual => ActivoSeleccionado switch
     {
+        { Tipo: TipoActivo.Remolque } when Desde?.Date > Hasta?.Date => "Km estimados en remesas · —",
+        { Tipo: TipoActivo.Remolque } => $"Km estimados en remesas · {RecorridosVisibles.Sum(r => r.Kilometros):N2} km",
         { EsTransporte: true, OdometroKm: { } km } => $"Odómetro · {km:N2} km",
         { EsTransporte: false, HorometroHoras: { } horas } => $"Horómetro · {horas:N2} h",
         { EsTransporte: true } => "Odómetro sin lectura",
@@ -123,22 +136,29 @@ public sealed class TelemetriaViewModel : PantallaViewModelBase
         var origen = OrigenSeleccionado?.Origen;
         var desde = Desde?.Date;
         var hasta = Hasta?.Date;
-        LecturasVisibles = _historial.Where(l => (origen is null || l.Origen == origen)
-            && (desde is null || l.Fecha.Date >= desde) && (hasta is null || l.Fecha.Date <= hasta)).ToArray();
+        bool EnPeriodo(DateTime fecha) =>
+            (desde is null || fecha.Date >= desde) && (hasta is null || fecha.Date <= hasta);
+
+        LecturasVisibles = _historial.Where(l => (origen is null || l.Origen == origen) &&
+            EnPeriodo(l.Fecha)).ToArray();
+        RecorridosVisibles = _recorridos.Where(r => EnPeriodo(r.Fecha)).ToArray();
 
         MensajeHistorial = ActivoSeleccionado is null ? "No hay activos que coincidan con la búsqueda."
             : desde > hasta ? "La fecha «Desde» debe ser igual o anterior a «Hasta»."
+            : EsRemolque ? (RecorridosVisibles.Count == 0 ? "No hay recorridos registrados para este período." : string.Empty)
             : _historial.Count == 0 ? "Este activo no tiene lecturas en el historial."
             : LecturasVisibles.Count == 0 ? "No hay lecturas para los filtros seleccionados."
             : string.Empty;
 
         OnPropertyChanged(nameof(LecturasVisibles));
+        OnPropertyChanged(nameof(RecorridosVisibles));
+        OnPropertyChanged(nameof(LecturaActual));
         OnPropertyChanged(nameof(MensajeHistorial));
     }
 
     private void Registrar()
     {
-        if (ActivoSeleccionado is { } activo)
+        if (ActivoSeleccionado is { TieneInstrumento: true } activo)
             _dialogos.MostrarEditor(new LecturaTelemetriaEditorViewModel(activo, _servicio));
     }
 }

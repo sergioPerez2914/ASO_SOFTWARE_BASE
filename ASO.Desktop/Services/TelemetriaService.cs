@@ -16,6 +16,8 @@ public sealed record LecturaHistorial(DateTime Fecha, decimal Valor, bool EsTran
     public string Unidad => EsTransporte ? "km" : "h";
 }
 
+public sealed record RecorridoRemolque(DateTime Fecha, int RemesaId, string ChutoPlaca, decimal Kilometros);
+
 public sealed class TelemetriaService(IActivoFlotaDataSource activos, ILecturaTelemetriaDataSource lecturas,
     IValeCombustibleDataSource vales, IMantenimientoRegistroDataSource mantenimientos, IRemesaDataSource remesas,
     ISesionActual sesion)
@@ -50,10 +52,28 @@ public sealed class TelemetriaService(IActivoFlotaDataSource activos, ILecturaTe
             .Select(m => new LecturaHistorial(m.Fecha, m.LecturaUso!.Value, activo.EsTransporte,
                 OrigenLectura.Mantenimiento, $"Mantenimiento N.º {m.Id}", m.RealizadoPor, m.Descripcion));
 
-        var viajes = remesas.ObtenerPorVehiculo(activoId).SelectMany(LecturasDeRemesa);
+        var lecturasRemesa = activo.Tipo switch
+        {
+            TipoActivo.Chuto => remesas.ObtenerPorVehiculo(activoId).SelectMany(LecturasDeRemesa),
+            TipoActivo.Cosechadora or TipoActivo.Tractor or TipoActivo.Alzadora =>
+                remesas.ObtenerPorMaquina(activoId).SelectMany(r => HorometrosDeRemesa(r, activoId)),
+            _ => []
+        };
 
-        return campo.Concat(combustible).Concat(taller).Concat(viajes)
+        return campo.Concat(combustible).Concat(taller).Concat(lecturasRemesa)
             .OrderByDescending(l => l.Fecha).ThenBy(l => l.Origen).ThenBy(l => l.Referencia).ToArray();
+    }
+
+    public IReadOnlyList<RecorridoRemolque> ObtenerRecorridosRemolque(int remolqueId)
+    {
+        ExigirConsulta();
+        if (activos.GetById(remolqueId) is not { Tipo: TipoActivo.Remolque })
+            throw new InvalidOperationException("El remolque indicado no está disponible.");
+
+        return remesas.ObtenerRecorridosPorRemolque(remolqueId)
+            .Select(r => new RecorridoRemolque(r.LlegadaCentral!.Value, r.Id, r.VehiculoPlaca,
+                r.KilometrosEstimadosRemolque!.Value))
+            .OrderByDescending(r => r.Fecha).ThenByDescending(r => r.RemesaId).ToArray();
     }
 
     private static IEnumerable<LecturaHistorial> LecturasDeRemesa(Remesa remesa)
@@ -67,10 +87,24 @@ public sealed class TelemetriaService(IActivoFlotaDataSource activos, ILecturaTe
                 $"Remesa N.º {remesa.Id} · Llegada", string.Empty, remesa.VehiculoPlaca);
     }
 
+    private static IEnumerable<LecturaHistorial> HorometrosDeRemesa(Remesa remesa, int activoId)
+    {
+        var (inicio, fin, codigo) = remesa.HorometrosDe(activoId);
+        if (inicio is { } lecturaInicial)
+            yield return new LecturaHistorial(remesa.InicioCarga, lecturaInicial, false, OrigenLectura.Remesa,
+                $"Remesa N.º {remesa.Id} · Inicio de carga", string.Empty, codigo ?? string.Empty);
+        if (fin is { } lecturaFinal && remesa.FinCarga != default)
+            yield return new LecturaHistorial(remesa.FinCarga, lecturaFinal, false, OrigenLectura.Remesa,
+                $"Remesa N.º {remesa.Id} · Fin de carga", string.Empty, codigo ?? string.Empty);
+    }
+
     public void Registrar(Guid id, int activoId, bool esTransporte, decimal valor, string nota)
     {
         if (!PuedeRegistrar || sesion.UsuarioActual is not { } usuario)
             throw new InvalidOperationException("No tienes permiso para registrar lecturas de telemetría.");
+
+        if (activos.GetById(activoId) is { Tipo: TipoActivo.Remolque })
+            throw new InvalidOperationException("El uso del remolque se estima a partir de sus remesas.");
 
         if (id == Guid.Empty)
             throw new InvalidOperationException("La captura no tiene un identificador válido.");

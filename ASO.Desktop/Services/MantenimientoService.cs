@@ -49,6 +49,9 @@ public sealed class MantenimientoService
         var activo = _activos.GetById(registro.ActivoId)
             ?? throw new InvalidOperationException("El activo indicado no existe.");
 
+        if (activo.EsDeTerceros)
+            throw new InvalidOperationException("Los mantenimientos se registran para activos propios.");
+
         if (string.IsNullOrWhiteSpace(registro.Descripcion))
             throw new InvalidOperationException("Describa el trabajo realizado.");
 
@@ -57,6 +60,9 @@ public sealed class MantenimientoService
 
         if (registro.CostoRepuestos is < 0 || registro.CostoManoObra is < 0)
             throw new InvalidOperationException("Los costos no pueden ser negativos.");
+
+        if (!activo.TieneInstrumento && registro.LecturaUso is not null)
+            throw new InvalidOperationException("El uso del remolque se estima a partir de sus remesas.");
 
         var lecturaActual = activo.EsTransporte ? activo.OdometroKm : activo.HorometroHoras;
         if (registro.LecturaUso is { } lectura && lecturaActual is { } actual && lectura < actual)
@@ -68,7 +74,8 @@ public sealed class MantenimientoService
             var remesa = _remesas.GetById(remesaId)
                 ?? throw new InvalidOperationException("La remesa vinculada no existe.");
 
-            if (activo.EsTransporte && remesa.VehiculoId != activo.Id)
+            if ((activo.Tipo == TipoActivo.Chuto && remesa.VehiculoId != activo.Id) ||
+                (activo.Tipo == TipoActivo.Remolque && remesa.RemolqueId != activo.Id))
                 throw new InvalidOperationException(
                     $"La remesa Nº {remesaId} no corresponde a la unidad {activo.Etiqueta}.");
         }
@@ -115,7 +122,7 @@ public sealed class MantenimientoService
                 .ThenByDescending(r => r.Avance)];
 
     public IReadOnlyList<RecomendacionMantenimiento> CalcularParaActivo(ActivoFlota activo)
-        => [.. _reglas.GetByTipo(activo.Tipo)
+        => activo.EsDeTerceros ? [] : [.. _reglas.GetByTipo(activo.Tipo)
                 .Select(regla => Evaluar(activo, regla))
                 .OrderBy(r => r.Estado)
                 .ThenByDescending(r => r.Avance)];

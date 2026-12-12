@@ -1,7 +1,6 @@
 ﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:controls="clr-namespace:ASO.Desktop.Controls"
-                    xmlns:services="clr-namespace:ASO.Desktop.Services"
                     xmlns:vm="clr-namespace:ASO.Desktop.ViewModels"
                     xmlns:views="clr-namespace:ASO.Desktop.Views">
 
@@ -13,12 +12,106 @@
     <views:RemesaEditorView />
   </DataTemplate>
 
+  <DataTemplate x:Key="ComparacionTarifarioBoleto">
+    <DataTemplate.Resources>
+    <!-- Una diferencia contra el tarifario se lee de un vistazo por el color, no leyendo el número. -->
+    <Style x:Key="DiferenciaStyle" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="{StaticResource FsBody}" />
+      <Setter Property="FontWeight" Value="{StaticResource FwMedium}" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Cuadra}" Value="True">
+          <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+    </DataTemplate.Resources>
+    <Border Style="{StaticResource CardStyle}" Margin="0,24,0,0">
+      <StackPanel>
+        <TextBlock Text="¿Cuadra con el tarifario?" Style="{StaticResource CardTitleStyle}" />
+        <TextBlock Text="{Binding AvisoComparacion}" FontSize="{StaticResource FsCaption}"
+                   TextWrapping="Wrap" Margin="0,4,0,0">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock">
+              <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding HayDiferencia}" Value="True">
+                  <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                  <Setter Property="FontWeight" Value="{StaticResource FwMedium}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+
+        <Grid Margin="0,8,0,4">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="1.3*" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="1" Text="Tarifario" HorizontalAlignment="Right"
+                     FontSize="{StaticResource FsMicro}" Foreground="{DynamicResource TextMutedBrush}" />
+          <TextBlock Grid.Column="2" Text="Boleto" HorizontalAlignment="Right"
+                     FontSize="{StaticResource FsMicro}" Foreground="{DynamicResource TextMutedBrush}" />
+          <TextBlock Grid.Column="3" Text="Diferencia" HorizontalAlignment="Right"
+                     FontSize="{StaticResource FsMicro}" Foreground="{DynamicResource TextMutedBrush}" />
+        </Grid>
+
+        <ItemsControl ItemsSource="{Binding Comparacion}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid Margin="0,4">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="1.3*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{Binding Servicio}" FontSize="{StaticResource FsBody}"
+                           TextWrapping="Wrap" Margin="0,0,4,0"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock Grid.Column="1" Text="{Binding EsperadoTexto}" HorizontalAlignment="Right"
+                           TextWrapping="Wrap" TextAlignment="Right" Margin="4,0,0,0"
+                           FontSize="{StaticResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Grid.Column="2" Text="{Binding DeclaradoTexto}" HorizontalAlignment="Right"
+                           TextWrapping="Wrap" TextAlignment="Right" Margin="4,0,0,0"
+                           FontSize="{StaticResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Grid.Column="3" Text="{Binding DiferenciaTexto}" Style="{StaticResource DiferenciaStyle}"
+                           TextWrapping="Wrap" TextAlignment="Right" Margin="4,0,0,0" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type vm:LecturasRemesaEditorViewModel}">
+    <StackPanel>
+      <ItemsControl ItemsSource="{Binding Filas}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <controls:FormField Etiqueta="{Binding Etiqueta}" Ayuda="{Binding Referencia}" Requerido="True">
+              <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="20"
+                       Text="{Binding Texto, UpdateSourceTrigger=PropertyChanged}" />
+            </controls:FormField>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ContentControl Content="{Binding ComparacionBoleto}" ContentTemplate="{StaticResource ComparacionTarifarioBoleto}"
+                      Visibility="{Binding MostrarComparacion, Converter={StaticResource BoolToVis}}" />
+    </StackPanel>
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type vm:ConfirmarRemesaEditorViewModel}">
     <StackPanel>
       <TextBlock Text="{Binding Placa}" Style="{StaticResource FormValorCalculadoStyle}" TextWrapping="Wrap" />
-      <controls:FormField Etiqueta="Odómetro inicial (km)" Requerido="True">
-        <TextBox Style="{StaticResource FormTextBoxStyle}"
-                 Text="{Binding OdometroTexto, UpdateSourceTrigger=PropertyChanged}" />
+      <controls:FormField Etiqueta="Servicios que podrá cobrar el núcleo">
+        <TextBlock Text="{Binding ServiciosTexto}" TextWrapping="Wrap"
+                   Style="{StaticResource FormValorCalculadoStyle}" />
       </controls:FormField>
       <TextBlock Text="Al confirmar, la remesa pasa a En proceso."
                  FontSize="{StaticResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}"
@@ -26,26 +119,43 @@
     </StackPanel>
   </DataTemplate>
 
+  <DataTemplate DataType="{x:Type vm:RevisarPrestadoresEditorViewModel}">
+    <StackPanel>
+      <ItemsControl ItemsSource="{Binding Filas}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <controls:FormField Etiqueta="{Binding Nombre}">
+              <StackPanel>
+                <TextBlock Text="{Binding Codigo}" Margin="0,0,0,4" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <ComboBox Style="{StaticResource FormComboBoxStyle}" DisplayMemberPath="Texto"
+                          ItemsSource="{Binding DataContext.Opciones, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                          SelectedValuePath="EsPropio" SelectedValue="{Binding EsPropio}"
+                          IsEnabled="{Binding Pendiente}" />
+              </StackPanel>
+            </controls:FormField>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <controls:FormField Etiqueta="Fuente o motivo de la revisión" Requerido="True">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="380" TextWrapping="Wrap"
+                 Text="{Binding Motivo, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
+    </StackPanel>
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type vm:BoletoCentralEditorViewModel}">
     <views:BoletoCentralEditorView />
   </DataTemplate>
-
-  <DataTemplate DataType="{x:Type vm:CompletarOdometrosEditorViewModel}">
+  <DataTemplate DataType="{x:Type vm:BoletoPesajeEditorViewModel}">
+    <views:BoletoPesajeEditorView />
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type vm:NucleoColaboradorEditorViewModel}">
     <StackPanel>
-      <TextBlock Text="{Binding Placa}" Style="{StaticResource FormValorCalculadoStyle}" TextWrapping="Wrap" />
-      <controls:FormField Etiqueta="Odómetro inicial (km)" Requerido="True">
-        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="{Binding InicioRegistrado}"
-                 Text="{Binding InicioTexto, UpdateSourceTrigger=PropertyChanged}" />
+      <controls:FormField Etiqueta="C.O.D." Requerido="True">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="30" Text="{Binding CodigoCam}" />
       </controls:FormField>
-      <controls:FormField Etiqueta="Odómetro de llegada (km)" Requerido="True">
-        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="{Binding LlegadaRegistrada}"
-                 Text="{Binding LlegadaTexto, UpdateSourceTrigger=PropertyChanged}" />
-      </controls:FormField>
-      <controls:FormField Etiqueta="Motivo y fuente de las lecturas" Requerido="True">
-        <TextBox Style="{StaticResource FormTextBoxStyle}" AcceptsReturn="True" TextWrapping="Wrap"
-                 MinLines="3" MaxLines="5" VerticalScrollBarVisibility="Auto"
-                 MaxLength="{x:Static services:OdometroRemesa.MaximoMotivo}"
-                 Text="{Binding Motivo, UpdateSourceTrigger=PropertyChanged}" />
+      <controls:FormField Etiqueta="Nombre" Requerido="True">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="150" Text="{Binding Nombre}" />
       </controls:FormField>
     </StackPanel>
   </DataTemplate>
@@ -65,6 +175,9 @@
 
   <DataTemplate DataType="{x:Type vm:DetalleBoletoViewModel}">
     <views:DetalleBoletoView />
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type vm:DetalleBoletosPesajeViewModel}">
+    <views:DetalleBoletosPesajeView />
   </DataTemplate>
 
   <DataTemplate DataType="{x:Type vm:HistorialTrabajoViewModel}">

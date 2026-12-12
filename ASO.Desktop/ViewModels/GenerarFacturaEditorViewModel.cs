@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows.Input;
 using ASO.Desktop.Models;
+using ASO.Desktop.Services;
 
 namespace ASO.Desktop.ViewModels;
 
@@ -103,7 +104,7 @@ public sealed class GenerarFacturaEditorViewModel : CrudEditorViewModelBase
     {
         var marcadas = Remesas.Where(r => r.IsSeleccionada).ToArray();
         var toneladas = marcadas.Sum(r => r.Remesa.PesoNetoT ?? 0m);
-        var km = marcadas.Sum(r => r.Remesa.KilometrosRecorridos ?? 0m);
+        var km = marcadas.Sum(r => r.KilometrosParaCobro ?? 0m);
         var estimado = marcadas.Sum(r => r.CobroEstimado ?? 0m);
 
         // Una remesa marcada que el rango dejó fuera de la vista SIGUE entrando en la factura. Se
@@ -112,8 +113,8 @@ public sealed class GenerarFacturaEditorViewModel : CrudEditorViewModelBase
         var ocultasMarcadas = Remesas.Count(r => r.IsSeleccionada && !r.Visible);
         var aviso = ocultasMarcadas > 0 ? $" ({ocultasMarcadas} fuera del rango)" : string.Empty;
 
-        TotalTexto = toneladas > 0
-            ? $"{marcadas.Length} remesa(s) · {toneladas:N2} t · {km:N2} km · estimado {estimado:N2}{aviso}"
+        TotalTexto = marcadas.Length > 0
+            ? $"{marcadas.Length} remesa(s) · {toneladas:N3} t · {km:N2} km · estimado {estimado:N2}{aviso}"
             : "Marque las remesas que entran en la factura.";
     }
 
@@ -145,6 +146,7 @@ public sealed class SeleccionRemesa : ViewModelBase
 
     public Remesa Remesa => _fila.Remesa;
     public decimal? CobroEstimado => _fila.CobroEstimado;
+    public decimal? KilometrosParaCobro => _fila.KilometrosParaCobro;
     public bool PuedeFacturarse => _fila.PuedeFacturarse;
     public string? Bloqueo => _fila.Bloqueo;
 
@@ -164,9 +166,10 @@ public sealed class SeleccionRemesa : ViewModelBase
     }
 
     public string Descripcion =>
-        $"Nº {Remesa.Id} · {Remesa.FincaNombre} · {Remesa.PesoNetoT:N2} t · {Remesa.KilometrosTexto}";
+        $"Nº {Remesa.Id} · {Remesa.FincaNombre} · {Remesa.PesoNetoT:N3} t" +
+        (KilometrosParaCobro is { } km ? $" · {km:N2} km de cobro" : string.Empty);
 
     public string Detalle =>
         $"Recibida el {(Remesa.LlegadaCentral ?? Remesa.FechaConfirmacion):dd/MM/yyyy} · " +
-        $"corte {Remesa.NucleoCorteCodigo} · alza {Remesa.NucleoAlzaEmpujeCodigo} · transporte {Remesa.NucleoTransporteCodigo}";
+        (_fila.Servicios is { } servicios ? CobroRemesa.Describir(Remesa, servicios) : CobroRemesa.RequiereRevision);
 }

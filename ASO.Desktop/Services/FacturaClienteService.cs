@@ -21,6 +21,7 @@ public sealed class FacturaClienteService
     private readonly IEventoOperacionDataSource _eventos;
     private readonly BancoService _banco;
     private readonly ISesionActual _sesion;
+    private readonly NucleoColaboradorService _colaboradores;
 
     /// <summary>
     /// Recibe el <see cref="BancoService"/> como parámetro obligatorio, igual que ya recibía el
@@ -33,7 +34,8 @@ public sealed class FacturaClienteService
                                  TarifaService tarifas,
                                  IEventoOperacionDataSource eventos,
                                  BancoService banco,
-                                 ISesionActual sesion)
+                                 ISesionActual sesion,
+                                 NucleoColaboradorService colaboradores)
     {
         _facturas = facturas;
         _remesas = remesas;
@@ -41,6 +43,7 @@ public sealed class FacturaClienteService
         _eventos = eventos;
         _banco = banco;
         _sesion = sesion;
+        _colaboradores = colaboradores;
     }
 
     // --- Reglas de transición (alimentan el CanExecute) ---
@@ -62,19 +65,15 @@ public sealed class FacturaClienteService
 
     public IReadOnlyList<CobroDeServicio> CalcularCobros(Remesa remesa)
     {
-        var toneladas = remesa.PesoNetoT ?? 0m;
-        if (toneladas <= 0)
-            throw new InvalidOperationException($"La remesa N.º {remesa.Id} no tiene pesaje registrado.");
-
-        return _tarifas.CalcularCobroPorServicio(remesa, toneladas, FechaTarifa(remesa));
+        var servicios = ServiciosParaCobro(remesa)
+            ?? throw new InvalidOperationException(CobroRemesa.RequiereRevision);
+        return _tarifas.CalcularCobroPorServicio(remesa, remesa.PesoNetoT ?? 0m, CobroRemesa.FechaTarifa(remesa), servicios);
     }
 
-    private static DateTime FechaTarifa(Remesa remesa) =>
-        remesa.LlegadaCentral ?? remesa.FechaConfirmacion ?? DateTime.Today;
+    public ServiciosPropios? ServiciosParaCobro(Remesa remesa) => _colaboradores.ResolverServiciosPropios(remesa);
 
     /// <summary>
-    /// Arma el borrador con tres líneas por remesa (corte, alza y empuje, transporte), cada una
-    /// con la tarifa de cobro vigente a la fecha en que se recibió la caña.
+    /// Arma las líneas de servicios propios con la tarifa de cobro vigente al recibir la caña.
     /// </summary>
     public FacturaCliente GenerarBorrador(IReadOnlyList<Remesa> seleccionadas, int creadoPorId)
     {
@@ -97,16 +96,20 @@ public sealed class FacturaClienteService
             if (remesa is null || remesa.Estado != EstadoRemesa.Recibida || remesa.Facturada)
                 throw new InvalidOperationException($"La remesa N.º {id} ya no está disponible para facturar.");
 
-            foreach (var cobro in CalcularCobros(remesa))
+            var cobros = CalcularCobros(remesa);
+            if (cobros.Count == 0)
+                throw new InvalidOperationException($"La remesa N.º {id} está sin servicios facturables.");
+
+            foreach (var cobro in cobros)
             {
                 factura.Lineas.Add(new FacturaClienteLinea
                 {
                     RemesaId = remesa.Id,
                     FincaNombre = remesa.FincaNombre,
-                    FechaRecepcion = FechaTarifa(remesa),
+                    FechaRecepcion = CobroRemesa.FechaTarifa(remesa),
                     Servicio = cobro.Servicio,
                     NucleoCodigo = cobro.NucleoCodigo,
-                    Toneladas = remesa.PesoNetoT!.Value,
+                    Toneladas = remesa.PesoNetoT ?? 0m,
                     CantidadFacturable = cobro.Cantidad,
                     UnidadFacturable = cobro.Unidad,
                     TarifaMonto = cobro.TarifaMonto
@@ -129,23 +132,11 @@ public sealed class FacturaClienteService
         if (!_sesion.Puede(Permisos.Finanzas.Facturar))
             throw new InvalidOperationException("No tienes permiso para facturar.");
 
-        if (factura.Lineas.Count == 0)
-            throw new InvalidOperationException("La factura no tiene líneas que cobrar.");
-
-        var transportes = factura.Lineas.Where(l => l.Servicio == ServicioZafra.Transporte).ToArray();
-        var cantidadRemesas = factura.Lineas.Select(l => l.RemesaId).Distinct().Count();
-        if (transportes.Length != cantidadRemesas || transportes.Select(l => l.RemesaId).Distinct().Count() != cantidadRemesas ||
-            transportes.Any(l => l.UnidadFacturable != UnidadTarifa.Kilometro || l.CantidadFacturable is not > 0))
-            throw new InvalidOperationException(
-                "El borrador no tiene transporte por kilómetro para todas las remesas. Elimínelo y genérelo de nuevo.");
-
         var copia = factura.Clonar();
         copia.Estado = EstadoFacturaCliente.Emitida;
         copia.FechaEmision = DateTime.Today;
         copia.FechaVencimiento = DateTime.Today.AddDays(factura.DiasCredito);
-        _facturas.Emitir(copia, transportes);
-
-        return copia;
+        return _facturas.Emitir(copia);
     }
 
     /// <summary>

@@ -30,6 +30,9 @@ public class AsoDbContext : DbContext
 
     // Fase 3 (documentos planos)
     public DbSet<Remesa> Remesas { get; set; }
+    public DbSet<BoletoPesaje> BoletosPesaje { get; set; }
+    public DbSet<FotoBoletoPesaje> FotosBoletosPesaje { get; set; }
+    public DbSet<NucleoColaborador> NucleosColaboradores { get; set; }
     public DbSet<JornadaTrabajo> Jornadas { get; set; }
     public DbSet<SalidaInventario> SalidasInventario { get; set; }
     public DbSet<MantenimientoRegistro> MantenimientoRegistros { get; set; }
@@ -198,11 +201,13 @@ public class AsoDbContext : DbContext
             entity.Property(a => a.Placa).HasMaxLength(20);
             entity.Property(a => a.Descripcion).HasMaxLength(200);
             entity.Property(a => a.Notas).HasMaxLength(500);
+            entity.Property(a => a.Propietario).HasMaxLength(150);
             entity.Property(a => a.HorometroHoras).HasColumnType("decimal(18,2)").IsConcurrencyToken();
             entity.Property(a => a.OdometroKm).HasColumnType("decimal(18,2)").IsConcurrencyToken();
             entity.Property(a => a.Tipo).IsConcurrencyToken();
 
             entity.Ignore(a => a.EsTransporte);
+            entity.Ignore(a => a.TieneInstrumento);
             entity.Ignore(a => a.TipoTexto);
             entity.Ignore(a => a.EstadoTexto);
             entity.Ignore(a => a.Etiqueta);
@@ -267,21 +272,53 @@ public class AsoDbContext : DbContext
             entity.HasKey(r => r.Id);
             entity.Property(r => r.FincaCodigoCam).HasMaxLength(30);
             entity.Property(r => r.FincaNombre).HasMaxLength(150);
+            entity.Ignore(r => r.FincaIdentificacionTexto);
             entity.Property(r => r.LoteNombre).HasMaxLength(100);
             entity.Property(r => r.TablonNombre).HasMaxLength(100);
             entity.Property(r => r.OperadorNombre).HasMaxLength(150);
             entity.Property(r => r.OperadorNucleoCodigo).HasMaxLength(30);
             entity.Property(r => r.TractoristaNombre).HasMaxLength(150);
             entity.Property(r => r.TractoristaNucleoCodigo).HasMaxLength(30);
+            entity.Property(r => r.CosechadoraCodigo).HasMaxLength(30);
+            entity.Property(r => r.TractorCodigo).HasMaxLength(30);
+            entity.Property(r => r.AlzadoraCodigo).HasMaxLength(30);
+            entity.Property(r => r.HorometroInicioCosechadora).HasPrecision(18, 2);
+            entity.Property(r => r.HorometroFinCosechadora).HasPrecision(18, 2);
+            entity.Property(r => r.HorometroInicioTractor).HasPrecision(18, 2);
+            entity.Property(r => r.HorometroFinTractor).HasPrecision(18, 2);
+            entity.Property(r => r.HorometroInicioAlzadora).HasPrecision(18, 2);
+            entity.Property(r => r.HorometroFinAlzadora).HasPrecision(18, 2);
+            entity.HasIndex(r => new { r.CosechadoraId, r.OrganizacionId });
+            entity.HasIndex(r => new { r.TractorId, r.OrganizacionId });
+            entity.HasIndex(r => new { r.AlzadoraId, r.OrganizacionId });
+            entity.HasOne<ActivoFlota>().WithMany().HasForeignKey(r => r.CosechadoraId)
+                .OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<ActivoFlota>().WithMany().HasForeignKey(r => r.TractorId)
+                .OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<ActivoFlota>().WithMany().HasForeignKey(r => r.AlzadoraId)
+                .OnDelete(DeleteBehavior.NoAction);
             entity.Property(r => r.ChoferNombre).HasMaxLength(150);
             entity.Property(r => r.VehiculoPlaca).HasMaxLength(20);
+            entity.Property(r => r.RemolquePlaca).HasMaxLength(20);
+            entity.HasIndex(r => new { r.RemolqueId, r.OrganizacionId });
+            entity.HasOne<ActivoFlota>().WithMany().HasForeignKey(r => r.RemolqueId)
+                .OnDelete(DeleteBehavior.NoAction);
+            entity.Ignore(r => r.PlacasTransporteTexto);
             entity.Property(r => r.RemeseroNombre).HasMaxLength(150);
             entity.Property(r => r.NucleoCorteCodigo).HasMaxLength(30);
             entity.Property(r => r.NucleoAlzaEmpujeCodigo).HasMaxLength(30);
             entity.Property(r => r.NucleoTransporteCodigo).HasMaxLength(30);
             entity.Property(r => r.MotivoAnulacion).HasMaxLength(500);
-            entity.Property(r => r.PesoBrutoT).HasColumnType("decimal(18,2)");
-            entity.Property(r => r.TaraT).HasColumnType("decimal(18,2)");
+            entity.Property(r => r.PesoBrutoT).HasColumnType("decimal(19,3)");
+            entity.Property(r => r.TaraT).HasColumnType("decimal(19,3)");
+            entity.Property(r => r.OrdenCosecha).HasMaxLength(30);
+            entity.Property(r => r.NumeroCarga).HasMaxLength(30);
+            entity.Property(r => r.DistanciaBoletoKm).HasColumnType("decimal(18,2)");
+            entity.Ignore(r => r.KilometrosFacturables);
+            entity.Ignore(r => r.KilometrosFacturablesTexto);
+            entity.Ignore(r => r.UsaBoletosPorUnidad);
+            entity.Ignore(r => r.ReferenciaBoleto);
+            entity.Ignore(r => r.RecepcionTexto);
             entity.Property(r => r.OdometroInicioKm).HasColumnType("decimal(18,2)");
             entity.Property(r => r.OdometroLlegadaKm).HasColumnType("decimal(18,2)");
 
@@ -293,6 +330,7 @@ public class AsoDbContext : DbContext
             entity.Ignore(r => r.UbicacionTexto);
             entity.Ignore(r => r.FacturadaTexto);
             entity.Ignore(r => r.KilometrosRecorridos);
+            entity.Ignore(r => r.KilometrosEstimadosRemolque);
             entity.Ignore(r => r.KilometrosTexto);
 
             // El boleto va en la misma tabla (OwnsOne, no una tabla aparte): hay exactamente uno
@@ -519,7 +557,7 @@ public class AsoDbContext : DbContext
                 linea.HasKey("Id");
                 linea.Property(x => x.Concepto).HasMaxLength(150);
                 linea.Property(x => x.UnidadTexto).HasMaxLength(20);
-                linea.Property(x => x.Cantidad).HasColumnType("decimal(18,2)");
+                linea.Property(x => x.Cantidad).HasColumnType("decimal(19,3)");
                 linea.Property(x => x.TarifaMonto).HasColumnType("decimal(18,2)");
                 linea.Property(x => x.Monto).HasColumnType("decimal(18,2)");
 
@@ -553,13 +591,13 @@ public class AsoDbContext : DbContext
                 linea.HasKey("Id");
                 linea.Property(x => x.FincaNombre).HasMaxLength(150);
                 linea.Property(x => x.NucleoCodigo).HasMaxLength(30);
-                linea.Property(x => x.Toneladas).HasColumnType("decimal(18,2)");
+                linea.Property(x => x.Toneladas).HasColumnType("decimal(19,3)");
                 linea.Property(x => x.TarifaMonto).HasColumnType("decimal(18,2)");
 
                 linea.Ignore(x => x.Monto);
                 linea.Ignore(x => x.ServicioTexto);
                 linea.Ignore(x => x.RemesaTexto);
-                linea.Property(x => x.CantidadFacturable).HasColumnType("decimal(18,2)");
+                linea.Property(x => x.CantidadFacturable).HasColumnType("decimal(19,3)");
                 linea.Ignore(x => x.CantidadTexto);
                 linea.Ignore(x => x.TarifaTexto);
                 linea.Ignore(x => x.MontoTexto);
@@ -586,6 +624,38 @@ public class AsoDbContext : DbContext
         });
 
         // ---- Fase 6: organización (núcleo) y seguridad ----
+
+        modelBuilder.Entity<BoletoPesaje>(entity =>
+        {
+            entity.HasKey(b => new { b.RemesaId, b.Unidad });
+            entity.Property(b => b.NumeroEntrada).HasMaxLength(30);
+            entity.Property(b => b.Placa).HasMaxLength(20);
+            entity.Property(b => b.Vehiculo).HasMaxLength(200);
+            entity.Property(b => b.Motorista).HasMaxLength(200);
+            entity.Property(b => b.Transportadora).HasMaxLength(200);
+            entity.Property(b => b.OperadorBascula).HasMaxLength(150);
+            entity.Property(b => b.Observaciones).HasMaxLength(500);
+            entity.HasOne<Remesa>().WithMany().HasForeignKey(b => b.RemesaId);
+            entity.Ignore(b => b.NetoKg);
+            entity.Ignore(b => b.BrutoToneladas);
+            entity.Ignore(b => b.TaraToneladas);
+            entity.Ignore(b => b.NetoToneladas);
+        });
+
+        modelBuilder.Entity<FotoBoletoPesaje>(entity =>
+        {
+            entity.HasKey(f => new { f.RemesaId, f.Unidad });
+            entity.HasOne<BoletoPesaje>().WithMany().HasForeignKey(f => new { f.RemesaId, f.Unidad });
+        });
+
+        modelBuilder.Entity<NucleoColaborador>(entity =>
+        {
+            entity.HasKey(n => n.Id);
+            entity.HasIndex(n => new { n.OrganizacionId, n.CodigoCam }).IsUnique();
+            entity.Property(n => n.CodigoCam).HasMaxLength(30);
+            entity.Property(n => n.Nombre).HasMaxLength(150);
+            entity.Ignore(n => n.Etiqueta);
+        });
 
         modelBuilder.Entity<Organizacion>(entity =>
         {

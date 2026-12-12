@@ -60,6 +60,8 @@
               <ComboBoxItem Content="Tractores" Tag="Tractor" />
               <ComboBoxItem Content="Alzadoras" Tag="Alzadora" />
               <ComboBoxItem Content="Transporte" />
+              <ComboBoxItem Content="Chutos" Tag="Chuto" />
+              <ComboBoxItem Content="Remolques" Tag="Remolque" />
             </controls:FiltroDropdown>
           </WrapPanel>
 
@@ -162,11 +164,21 @@
                 </StackPanel>
                 <TextBlock Text="{Binding TipoTexto}" FontSize="{StaticResource FsBody}"
                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
+                <StackPanel Visibility="{Binding EsDeTerceros, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
+                  <TextBlock Foreground="{DynamicResource TextSecondaryBrush}">
+                    <Run Text="Dueño · " /><Run Text="{Binding Propietario, Mode=OneWay}" />
+                  </TextBlock>
+                  <TextBlock Foreground="{DynamicResource TextSecondaryBrush}"
+                             Visibility="{Binding Placa, Converter={StaticResource TextoAVis}}">
+                    <Run Text="Placa · " /><Run Text="{Binding Placa, Mode=OneWay}" />
+                  </TextBlock>
+                </StackPanel>
               </StackPanel>
             </StackPanel>
 
             <WrapPanel Grid.Column="1" VerticalAlignment="Center">
               <Button Content="Registrar mantenimiento" Style="{StaticResource PrimaryButtonStyle}"
+                      Visibility="{Binding MostrarFichaPropia, Converter={StaticResource BoolToVis}}"
                       Command="{Binding RegistrarMantenimientoCommand}" />
               <Button Content="Editar" Style="{StaticResource SecondaryButtonStyle}"
                       Command="{Binding EditarActivoCommand}" />
@@ -174,6 +186,7 @@
                       Command="{Binding CambiarEstadoCommand}"
                       CommandParameter="{x:Static models:EstadoActivo.Operativo}" />
               <Button Content="A taller" Style="{StaticResource SecondaryButtonStyle}"
+                      Visibility="{Binding MostrarFichaPropia, Converter={StaticResource BoolToVis}}"
                       Command="{Binding CambiarEstadoCommand}"
                       CommandParameter="{x:Static models:EstadoActivo.EnTaller}" />
               <Button Content="Fuera de servicio" Style="{StaticResource SecondaryButtonStyle}"
@@ -192,7 +205,8 @@
              (0,0,6,0 / 6,0,6,0 / 6,0,0,0), que ademas de no usarse en ninguna otra pantalla
              tampoco dejaba las cuatro del mismo ancho: la primera y la ultima cedian 6 px y las
              de en medio 12. -->
-        <UniformGrid Rows="1" Columns="4" Margin="0,0,-12,12">
+        <UniformGrid Rows="1" Columns="4" Margin="0,0,-12,12"
+                     Visibility="{Binding MostrarFichaPropia, Converter={StaticResource BoolToVis}}">
           <Border Style="{StaticResource CardStyle}" Margin="0,0,12,0">
             <StackPanel>
               <TextBlock FontSize="{StaticResource FsCaption}" Foreground="{DynamicResource TextMutedBrush}">
@@ -203,11 +217,14 @@
                       <DataTrigger Binding="{Binding ActivoSeleccionado.EsTransporte}" Value="True">
                         <Setter Property="Text" Value="Odómetro" />
                       </DataTrigger>
+                      <DataTrigger Binding="{Binding ActivoSeleccionado.Tipo}" Value="Remolque">
+                        <Setter Property="Text" Value="Km estimados en remesas" />
+                      </DataTrigger>
                     </Style.Triggers>
                   </Style>
                 </TextBlock.Style>
               </TextBlock>
-              <TextBlock Text="{Binding ActivoSeleccionado.UsoTexto}" FontSize="{StaticResource FsTitle}" FontWeight="{StaticResource FwBold}"
+              <TextBlock Text="{Binding UsoSeleccionadoTexto}" FontSize="{StaticResource FsTitle}" FontWeight="{StaticResource FwBold}"
                          Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0" />
             </StackPanel>
           </Border>
@@ -245,7 +262,7 @@
             <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
 
-          <StackPanel Grid.Column="0">
+          <StackPanel Grid.Column="0" Visibility="{Binding MostrarFichaPropia, Converter={StaticResource BoolToVis}}">
             <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
               <StackPanel DataContext="{Binding ActivoSeleccionado}">
                 <TextBlock Text="Ficha" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8" />
@@ -294,8 +311,20 @@
             </Border>
           </StackPanel>
 
-          <StackPanel Grid.Column="2">
-            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+          <StackPanel>
+            <StackPanel.Style>
+              <Style TargetType="StackPanel">
+                <Setter Property="Grid.Column" Value="2" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding MostrarFichaPropia}" Value="False">
+                    <Setter Property="Grid.Column" Value="0" />
+                    <Setter Property="Grid.ColumnSpan" Value="3" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </StackPanel.Style>
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12"
+                    Visibility="{Binding MostrarFichaPropia, Converter={StaticResource BoolToVis}}">
               <StackPanel>
                 <TextBlock Text="Últimos mantenimientos" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8" />
                 <ItemsControl ItemsSource="{Binding UltimosMantenimientos}">
@@ -333,6 +362,9 @@
                         <DataTrigger Binding="{Binding ActivoSeleccionado.EsTransporte}" Value="True">
                           <Setter Property="Visibility" Value="Collapsed" />
                         </DataTrigger>
+                        <DataTrigger Binding="{Binding MostrarFichaPropia}" Value="False">
+                          <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
                       </Style.Triggers>
                     </Style>
                   </Border.Style>
@@ -341,6 +373,18 @@
                              Text="El uso de las máquinas se alimentará de Telemetría y de los vales de combustible; hoy se muestran las lecturas capturadas al registrar mantenimientos." />
                 </Border>
 
+                <TextBlock Text="Sin usos registrados." Foreground="{DynamicResource TextSecondaryBrush}">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding HistorialUso.Count}" Value="0">
+                          <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
                 <ItemsControl ItemsSource="{Binding HistorialUso}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>

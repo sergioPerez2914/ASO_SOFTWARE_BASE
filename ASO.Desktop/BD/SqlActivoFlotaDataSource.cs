@@ -63,7 +63,7 @@ public class SqlActivoFlotaDataSource : SqlCrudDataSource<ActivoFlota, int>, IAc
     {
         // El predicado se comprueba en el UPDATE, incluso si otro usuario acaba de guardar.
         var activo = db.ActivosFlota.Where(a => a.Id == activoId &&
-            (a.Tipo == TipoActivo.Camion || a.Tipo == TipoActivo.Chuto) == esTransporte);
+            a.Tipo != TipoActivo.Remolque && (a.Tipo == TipoActivo.Chuto) == esTransporte);
         var filas = esTransporte
             ? activo.Where(a => a.OdometroKm == null || a.OdometroKm <= valor)
                 .ExecuteUpdate(c => c.SetProperty(a => a.OdometroKm, valor))

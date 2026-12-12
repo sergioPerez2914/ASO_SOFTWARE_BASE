@@ -8,6 +8,8 @@
              d:DesignWidth="520">
 
   <StackPanel>
+    <CheckBox Content="Activo de terceros" IsChecked="{Binding EsDeTerceros}" Margin="0,0,0,12"
+              Visibility="{Binding PuedeCambiarPropiedad, Converter={StaticResource BoolToVis}}" />
     <Grid>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
@@ -21,7 +23,8 @@
         <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
 
-      <StackPanel Grid.Row="0" Grid.Column="0">
+      <StackPanel Grid.Row="0" Grid.Column="2"
+                  Visibility="{Binding MostrarDatosPropios, Converter={StaticResource BoolToVis}}">
         <controls:FormField Etiqueta="Código interno">
           <TextBox Style="{StaticResource FormTextBoxStyle}"
                    Text="{Binding Codigo, UpdateSourceTrigger=PropertyChanged}"
@@ -29,7 +32,8 @@
         </controls:FormField>
       </StackPanel>
 
-      <StackPanel Grid.Row="0" Grid.Column="2">
+      <StackPanel Grid.Row="0" Grid.Column="0"
+                  Visibility="{Binding PuedeCambiarPropiedad, Converter={StaticResource BoolToVis}}">
         <controls:FormField Etiqueta="Tipo de activo">
           <ComboBox Style="{StaticResource FormComboBoxStyle}"
                     ItemsSource="{Binding Tipos}"
@@ -42,33 +46,35 @@
       <StackPanel Grid.Row="1" Grid.Column="0">
         <controls:FormField Etiqueta="Marca">
           <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   Text="{Binding Marca, UpdateSourceTrigger=PropertyChanged}" />
+                   MaxLength="100" Text="{Binding Marca, UpdateSourceTrigger=PropertyChanged}" />
         </controls:FormField>
       </StackPanel>
 
       <StackPanel Grid.Row="1" Grid.Column="2">
         <controls:FormField Etiqueta="Modelo">
           <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   Text="{Binding Modelo, UpdateSourceTrigger=PropertyChanged}" />
+                   MaxLength="100" Text="{Binding Modelo, UpdateSourceTrigger=PropertyChanged}" />
         </controls:FormField>
       </StackPanel>
 
-      <StackPanel Grid.Row="2" Grid.Column="0">
+      <StackPanel Grid.Row="2" Grid.Column="2"
+                  Visibility="{Binding MostrarDatosPropios, Converter={StaticResource BoolToVis}}">
         <controls:FormField Etiqueta="Año">
           <TextBox Style="{StaticResource FormTextBoxStyle}"
                    Text="{Binding AnioTexto, UpdateSourceTrigger=PropertyChanged}" />
         </controls:FormField>
       </StackPanel>
 
-      <StackPanel Grid.Row="2" Grid.Column="2"
+      <StackPanel Grid.Row="2" Grid.Column="0"
                   Visibility="{Binding EsTransporte, Converter={StaticResource BoolToVis}}">
         <controls:FormField Etiqueta="Placa">
           <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   Text="{Binding Placa, UpdateSourceTrigger=PropertyChanged}" />
+                   MaxLength="20" Text="{Binding Placa, UpdateSourceTrigger=PropertyChanged}" />
         </controls:FormField>
       </StackPanel>
 
-      <StackPanel Grid.Row="3" Grid.Column="0">
+      <StackPanel Grid.Row="3" Grid.Column="0"
+                  Visibility="{Binding MostrarLectura, Converter={StaticResource BoolToVis}}">
         <controls:FormField Etiqueta="{Binding EtiquetaLectura}">
           <TextBox Style="{StaticResource FormTextBoxStyle}"
                    Text="{Binding LecturaTexto, UpdateSourceTrigger=PropertyChanged}" />
@@ -76,13 +82,21 @@
       </StackPanel>
     </Grid>
 
-    <controls:FormField Etiqueta="Descripción">
+    <controls:FormField Etiqueta="Dueño" Requerido="True"
+                        Visibility="{Binding EsDeTerceros, Converter={StaticResource BoolToVis}}">
+      <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="150"
+               Text="{Binding Propietario, UpdateSourceTrigger=PropertyChanged}" />
+    </controls:FormField>
+
+    <controls:FormField Etiqueta="Descripción"
+                        Visibility="{Binding MostrarDatosPropios, Converter={StaticResource BoolToVis}}">
       <TextBox Style="{StaticResource FormTextBoxStyle}"
                Text="{Binding Descripcion, UpdateSourceTrigger=PropertyChanged}"
                ToolTip="En transporte, este texto es el que muestra el formulario de remesas" />
     </controls:FormField>
 
-    <controls:FormField Etiqueta="Notas">
+    <controls:FormField Etiqueta="Notas"
+                        Visibility="{Binding MostrarDatosPropios, Converter={StaticResource BoolToVis}}">
       <TextBox Style="{StaticResource FormTextBoxStyle}"
                AcceptsReturn="True" MinLines="2" TextWrapping="Wrap"
                VerticalContentAlignment="Top"

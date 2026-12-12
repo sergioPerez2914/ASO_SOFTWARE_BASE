@@ -68,11 +68,12 @@
                   Command="{Binding EditarCommand}" />
           <Button Content="Confirmar" Style="{StaticResource SecondaryButtonStyle}"
                   Command="{Binding ConfirmarCommand}" />
-          <Button Content="Cargar boleto" Style="{StaticResource SecondaryButtonStyle}"
-                  ToolTip="Cerrar la remesa con el boleto que emitió el central"
+          <Button Content="Cargar boletos" Style="{StaticResource SecondaryButtonStyle}"
                   Command="{Binding CargarBoletoCommand}" />
-          <Button Content="Completar odómetros" Style="{StaticResource SecondaryButtonStyle}"
-                  Command="{Binding CompletarOdometrosCommand}" />
+          <Button Content="Ver boletos" Style="{StaticResource SecondaryButtonStyle}"
+                  Command="{Binding VerBoletoCommand}" />
+          <Button Content="Revisar prestadores" Style="{StaticResource SecondaryButtonStyle}"
+                  Command="{Binding RevisarPrestadoresCommand}" />
           <Button Content="Anular" Style="{StaticResource SecondaryButtonStyle}"
                   Foreground="{DynamicResource DangerTextBrush}"
                   Command="{Binding AnularCommand}" />
@@ -95,16 +96,17 @@
             <controls:ColumnaTexto Header="Finca" Binding="{Binding FincaNombre}" Width="20*" MinWidth="110" />
             <controls:ColumnaTexto Header="Lote · Tablón" Binding="{Binding UbicacionTexto}" Width="18*" MinWidth="100" />
             <controls:ColumnaTexto Header="Cosecha" Binding="{Binding TipoCosechaTexto}" Width="9*" MinWidth="66" />
-            <controls:ColumnaTexto Header="Placa" Binding="{Binding VehiculoPlaca}" Width="9*" MinWidth="70" />
+            <controls:ColumnaTexto Header="Chuto" Binding="{Binding VehiculoPlaca}" Width="9*" MinWidth="70" />
+            <controls:ColumnaTexto Header="Remolque" Binding="{Binding RemolquePlaca}" Width="9*" MinWidth="80" />
             <controls:ColumnaNumero Header="Recorrido" Binding="{Binding KilometrosTexto}" Width="9*" MinWidth="78" />
             <controls:ColumnaNumero Header="Neto (t)" Width="8*" MinWidth="64"
-                                    Binding="{Binding PesoNetoT, StringFormat={}{0:N2}}" />
+                                    Binding="{Binding PesoNetoT, StringFormat={}{0:N3}}" />
             <controls:ColumnaTexto Header="Facturada" Binding="{Binding FacturadaTexto}" Width="11*" MinWidth="78" />
-            <DataGridTemplateColumn Header="Estado" Width="96">
+            <DataGridTemplateColumn Header="Estado" Width="142">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <Border Style="{StaticResource ChipEstadoStyle}">
-                    <TextBlock Text="{Binding EstadoTexto}" FontSize="{StaticResource FsMicro}" />
+                    <TextBlock Text="{Binding RecepcionTexto}" TextWrapping="Wrap" FontSize="{StaticResource FsMicro}" />
                   </Border>
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>

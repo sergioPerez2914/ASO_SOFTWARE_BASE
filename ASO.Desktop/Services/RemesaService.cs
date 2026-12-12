@@ -20,13 +20,18 @@ public sealed class RemesaService
 {
     private readonly IRemesaDataSource _source;
     private readonly IEventoOperacionDataSource _eventos;
+    private readonly IActivoFlotaDataSource _activos;
     private readonly ISesionActual _sesion;
+    private readonly NucleoColaboradorService _colaboradores;
 
-    public RemesaService(IRemesaDataSource source, IEventoOperacionDataSource eventos, ISesionActual sesion)
+    public RemesaService(IRemesaDataSource source, IEventoOperacionDataSource eventos,
+        IActivoFlotaDataSource activos, ISesionActual sesion, NucleoColaboradorService colaboradores)
     {
         _source = source;
         _eventos = eventos;
+        _activos = activos;
         _sesion = sesion;
+        _colaboradores = colaboradores;
     }
 
     public bool PuedeEditar(Remesa remesa) => remesa.Estado == EstadoRemesa.Borrador;
@@ -40,10 +45,6 @@ public sealed class RemesaService
 
     public bool PuedeCargarBoleto(Remesa remesa) => remesa.Estado == EstadoRemesa.Confirmada;
 
-    public bool PuedeCompletarOdometros(Remesa remesa) =>
-        remesa.Estado == EstadoRemesa.Recibida && !remesa.Facturada &&
-        (remesa.OdometroInicioKm is null || remesa.OdometroLlegadaKm is null);
-
     public Remesa CrearBorrador(Remesa remesa)
     {
         if (!_sesion.Puede(Permisos.Remesas.Crear))
@@ -53,6 +54,8 @@ public sealed class RemesaService
             throw new InvalidOperationException("Las remesas nuevas se guardan como borrador.");
 
         ValidarBorrador(remesa);
+        _colaboradores.ValidarAsignaciones(remesa, null);
+        remesa.ServiciosConfirmadosParaCobro = null;
         return _source.Add(remesa);
     }
 
@@ -71,7 +74,12 @@ public sealed class RemesaService
         if (!_sesion.Puede(Permisos.Remesas.Editar))
             throw new InvalidOperationException("No tienes permiso para editar remesas.");
 
+        if (editada.Id != original.Id || editada.Estado != EstadoRemesa.Borrador)
+            throw new InvalidOperationException("La edición debe corresponder al mismo borrador.");
+
         ValidarBorrador(editada);
+        _colaboradores.ValidarAsignaciones(editada, original);
+        editada.ServiciosConfirmadosParaCobro = null;
 
         var cambios = Comparar(original, editada);
         var evento = cambios.Count == 0 ? null : new EventoOperacion
@@ -121,9 +129,19 @@ public sealed class RemesaService
             ("Cosecha", antes.TipoCosechaTexto, ahora.TipoCosechaTexto),
             ("Operador", antes.OperadorNombre, ahora.OperadorNombre),
             ("Tractorista", antes.TractoristaNombre, ahora.TractoristaNombre),
+            ("Cosechadora", IdentificarActivo(antes.CosechadoraId, antes.CosechadoraCodigo),
+                IdentificarActivo(ahora.CosechadoraId, ahora.CosechadoraCodigo)),
+            ("Tractor", IdentificarActivo(antes.TractorId, antes.TractorCodigo),
+                IdentificarActivo(ahora.TractorId, ahora.TractorCodigo)),
+            ("Alzadora", IdentificarActivo(antes.AlzadoraId, antes.AlzadoraCodigo),
+                IdentificarActivo(ahora.AlzadoraId, ahora.AlzadoraCodigo)),
             ("Chofer", antes.ChoferNombre, ahora.ChoferNombre),
-            ("Unidad", antes.VehiculoPlaca, ahora.VehiculoPlaca),
+            ("Chuto", antes.VehiculoPlaca, ahora.VehiculoPlaca),
+            ("Remolque", IdentificarRemolque(antes), IdentificarRemolque(ahora)),
             ("Odómetro inicial", Lectura(antes.OdometroInicioKm), Lectura(ahora.OdometroInicioKm)),
+            ("Horómetro inicial de cosechadora", Lectura(antes.HorometroInicioCosechadora), Lectura(ahora.HorometroInicioCosechadora)),
+            ("Horómetro inicial de tractor", Lectura(antes.HorometroInicioTractor), Lectura(ahora.HorometroInicioTractor)),
+            ("Horómetro inicial de alzadora", Lectura(antes.HorometroInicioAlzadora), Lectura(ahora.HorometroInicioAlzadora)),
             ("Remesero", antes.RemeseroNombre, ahora.RemeseroNombre),
             ("Núcleo de corte", antes.NucleoCorteCodigo, ahora.NucleoCorteCodigo),
             ("Núcleo de alza y empuje", antes.NucleoAlzaEmpujeCodigo, ahora.NucleoAlzaEmpujeCodigo),
@@ -142,20 +160,67 @@ public sealed class RemesaService
 
     private static string Vacio(string valor) => valor.Length == 0 ? "(sin dato)" : valor;
 
-    private static void ValidarBorrador(Remesa remesa)
+    private static string IdentificarRemolque(Remesa remesa) =>
+        IdentificarActivo(remesa.RemolqueId, remesa.RemolquePlaca);
+
+    private static string IdentificarActivo(int? activoId, string? identificador) => activoId is { } id
+        ? $"{identificador} (activo Nº {id})"
+        : string.Empty;
+
+    private void ValidarBorrador(Remesa remesa)
     {
         if (remesa.InicioCarga == default)
             throw new InvalidOperationException("Indique la fecha y la hora de inicio de carga.");
 
-        if (remesa.VehiculoId == 0)
-            throw new InvalidOperationException("Seleccione la gandola de la remesa.");
+        remesa.RemolquePlaca = ValidarUnidades(remesa).Placa;
+        GuardarIdentificacionMaquinaria(remesa);
+        ValidarLecturasIniciales(remesa, ServiciosParaConfirmacion(remesa));
+        remesa.OdometroLlegadaKm = null;
+        remesa.HorometroFinCosechadora = null;
+        remesa.HorometroFinTractor = null;
+        remesa.HorometroFinAlzadora = null;
+    }
 
-        if (remesa.OdometroInicioKm is { } lectura && !OdometroRemesa.EsValido(lectura))
-            throw new InvalidOperationException(OdometroRemesa.FormatoEsperado);
+    private ActivoFlota ValidarUnidades(Remesa remesa)
+    {
+        if (_activos.GetById(remesa.VehiculoId) is not { Tipo: TipoActivo.Chuto })
+            throw new InvalidOperationException("Seleccione un chuto disponible en la flota del núcleo.");
+
+        if (remesa.RemolqueId is not { } id ||
+            _activos.GetById(id) is not { Tipo: TipoActivo.Remolque, Estado: EstadoActivo.Operativo } remolque ||
+            string.IsNullOrWhiteSpace(remolque.Placa))
+            throw new InvalidOperationException("Seleccione un remolque operativo con placa de la flota del núcleo.");
+
+        return remolque;
+    }
+
+    private void GuardarIdentificacionMaquinaria(Remesa remesa)
+    {
+        remesa.TractorCodigo = ObtenerUnidad(remesa.TractorId, TipoActivo.Tractor).Codigo;
+        remesa.AlzadoraCodigo = remesa.AlzadoraId.HasValue
+            ? ObtenerUnidad(remesa.AlzadoraId, TipoActivo.Alzadora).Codigo
+            : null;
+        if (remesa.TipoCosecha == TipoCosecha.Mecanizada)
+        {
+            remesa.CosechadoraCodigo = ObtenerUnidad(remesa.CosechadoraId, TipoActivo.Cosechadora).Codigo;
+        }
+        else
+        {
+            remesa.CosechadoraId = null;
+            remesa.CosechadoraCodigo = null;
+        }
+    }
+
+    private ActivoFlota ObtenerUnidad(int? id, TipoActivo tipo)
+    {
+        if (id is { } activoId && _activos.GetById(activoId) is { } activo && activo.Tipo == tipo)
+            return activo;
+
+        throw new InvalidOperationException($"Seleccione una unidad de {tipo.ToString().ToLowerInvariant()} de la flota del núcleo.");
     }
 
     /// <summary>Confirma la remesa: a partir de aquí es inmutable y cuenta para la liquidación.</summary>
-    public Remesa Confirmar(Remesa remesa, decimal? odometroInicial = null)
+    public Remesa Confirmar(Remesa remesa)
     {
         if (!PuedeConfirmar(remesa))
             throw new InvalidOperationException($"No se puede confirmar una remesa en estado {remesa.EstadoTexto}.");
@@ -164,13 +229,96 @@ public sealed class RemesaService
             throw new InvalidOperationException("No tienes permiso para confirmar remesas.");
 
         var actualizada = remesa.Clonar();
-        actualizada.OdometroInicioKm ??= odometroInicial;
         if (!EstaCompleta(actualizada, out var faltantes))
             throw new InvalidOperationException($"La remesa está incompleta. Faltan: {faltantes}.");
 
+        ValidarUnidades(actualizada);
+        GuardarIdentificacionMaquinaria(actualizada);
+        var servicios = ServiciosParaConfirmacion(remesa);
+        ValidarLecturasIniciales(actualizada, servicios);
+        actualizada.ServiciosConfirmadosParaCobro = servicios;
         actualizada.Estado = EstadoRemesa.Confirmada;
         actualizada.FechaConfirmacion = DateTime.Now;
         _source.GuardarOperacion(remesa, actualizada, actualizada.OdometroInicioKm);
+        return actualizada;
+    }
+
+    public ServiciosPropios ServiciosParaConfirmacion(Remesa remesa)
+    {
+        var prestadores = _colaboradores.ClasificarPrestadores(remesa);
+        if (prestadores.Any(p => p.EsPropio is null))
+            throw new InvalidOperationException("Seleccione un núcleo registrado como prestador de cada servicio.");
+        return CobroRemesa.AgruparPropios(prestadores);
+    }
+
+    public ServiciosPropios ServiciosParaRecepcion(Remesa remesa) =>
+        _colaboradores.ResolverServiciosPropios(remesa) ?? ServiciosPropios.Ninguno;
+
+    public IReadOnlyList<ActivoFlota> ObtenerUnidadesLectura(Remesa remesa, ServiciosPropios servicios)
+    {
+        var unidades = new List<ActivoFlota>();
+        foreach (var tipo in LecturasRemesa.Tipos)
+            if (LecturasRemesa.ActivoElegible(remesa, servicios, tipo) is { } id)
+                unidades.Add(ObtenerUnidad(id, tipo));
+        return unidades;
+    }
+
+    public string? ErrorLecturas(Remesa remesa, ServiciosPropios servicios, LecturasRemesa lecturas, bool finales)
+    {
+        if (lecturas.Error(remesa, servicios, finales) is { } error)
+            return error;
+
+        foreach (var unidad in ObtenerUnidadesLectura(remesa, servicios))
+        {
+            if (unidad.Tipo == TipoActivo.Chuto &&
+                LecturasRemesa.ErrorUltimaRegistrada(unidad, lecturas.OdometroInicialHistorico, finales: false) is { } errorHistorico)
+                return errorHistorico;
+
+            if (LecturasRemesa.ErrorUltimaRegistrada(unidad, lecturas.De(unidad.Tipo), finales) is { } errorUnidad)
+                return errorUnidad;
+        }
+
+        return null;
+    }
+
+    public void ValidarLecturasIniciales(Remesa remesa, ServiciosPropios servicios)
+    {
+        if (ErrorLecturas(remesa, servicios, LecturasRemesa.InicialesDe(remesa), finales: false) is { } error)
+            throw new InvalidOperationException($"{error} Complete las lecturas al guardar el borrador.");
+    }
+
+    public bool PuedeRevisarPrestadores(Remesa remesa) =>
+        _sesion.Puede(Permisos.Finanzas.Facturar) && remesa.Estado == EstadoRemesa.Recibida &&
+        !remesa.Facturada && _colaboradores.ResolverServiciosPropios(remesa) is null;
+
+    public Remesa RevisarPrestadores(Remesa remesa, IReadOnlyDictionary<ServicioZafra, bool> decisiones, string motivo)
+    {
+        if (!PuedeRevisarPrestadores(remesa))
+            throw new InvalidOperationException("La remesa no está disponible para revisar sus prestadores.");
+        motivo = motivo.Trim();
+        if (motivo.Length is 0 or > 380)
+            throw new InvalidOperationException("Indique la fuente o el motivo de la revisión.");
+
+        var revisados = new List<PrestadorRemesa>();
+        foreach (var prestador in _colaboradores.ClasificarPrestadores(remesa))
+        {
+            if (prestador.EsPropio is not null)
+                revisados.Add(prestador);
+            else if (decisiones.TryGetValue(prestador.Servicio, out var propio))
+                revisados.Add(prestador with { EsPropio = propio });
+            else
+                throw new InvalidOperationException("Indique quién prestó cada servicio pendiente.");
+        }
+
+        var actualizada = remesa.Clonar();
+        var servicios = CobroRemesa.AgruparPropios(revisados);
+        actualizada.ServiciosConfirmadosParaCobro = servicios;
+        _source.GuardarOperacion(remesa, actualizada, evento: new EventoOperacion
+        {
+            RemesaId = remesa.Id, OrigenId = remesa.Id, Tipo = TipoEventoOperacion.Edicion, FechaHora = DateTime.Now,
+            Autor = _sesion.UsuarioActual?.NombreCompleto ?? string.Empty,
+            Descripcion = $"Prestadores revisados · Para cobrar: {CobroRemesa.Describir(remesa, servicios)} · {motivo}"
+        });
         return actualizada;
     }
 
@@ -203,14 +351,16 @@ public sealed class RemesaService
     /// respalda lo que después se le cobra al central.
     /// </summary>
     public Remesa RegistrarBoleto(Remesa remesa, DateTime llegada, decimal pesoBrutoT, decimal taraT,
-                                  BoletoCentral boleto, decimal? odometroInicial, decimal odometroLlegada,
-                                  DateTime? finCarga = null)
+                                  BoletoCentral boleto, DateTime? finCarga = null, LecturasRemesa lecturas = default)
     {
         if (!PuedeCargarBoleto(remesa))
             throw new InvalidOperationException($"El boleto se carga cuando la remesa está en proceso. Estado actual: {remesa.EstadoTexto}.");
 
         if (!_sesion.Puede(Permisos.Remesas.Recepcion))
             throw new InvalidOperationException("No tienes permiso para registrar la recepción de remesas.");
+
+        if (remesa.UsaBoletosPorUnidad)
+            throw new InvalidOperationException("Registre los boletos de pesaje del chuto y del remolque.");
 
         if (ErrorTiemposRecepcion(remesa, llegada, finCarga) is { } error)
             throw new InvalidOperationException(error);
@@ -227,23 +377,121 @@ public sealed class RemesaService
         if (MontosNegativos(boleto))
             throw new InvalidOperationException("Los montos del boleto no pueden ser negativos.");
 
-        var inicio = remesa.OdometroInicioKm ?? odometroInicial;
-        ValidarOdometros(inicio, odometroLlegada);
-
         var copiaBoleto = boleto.Clonar();
         copiaBoleto.Numero = boleto.Numero.Trim();
 
         var actualizada = remesa.Clonar();
         actualizada.FinCarga = finCarga ?? remesa.FinCarga;
+        GuardarLecturasFinales(actualizada, lecturas);
         actualizada.LlegadaCentral = llegada;
         actualizada.PesoBrutoT = pesoBrutoT;
         actualizada.TaraT = taraT;
         actualizada.Boleto = copiaBoleto;
-        actualizada.OdometroInicioKm = inicio;
-        actualizada.OdometroLlegadaKm = odometroLlegada;
         actualizada.Estado = EstadoRemesa.Recibida;
-        _source.GuardarOperacion(remesa, actualizada, odometroLlegada);
+        _source.GuardarOperacion(remesa, actualizada, lecturas.Chuto);
         return actualizada;
+    }
+
+    public (string Placa, string Motorista) ObtenerIdentificacionPesaje(Remesa remesa, UnidadBoletoPesaje unidad)
+    {
+        var (id, placa) = unidad switch
+        {
+            UnidadBoletoPesaje.Chuto => ((int?)remesa.VehiculoId, remesa.VehiculoPlaca),
+            UnidadBoletoPesaje.Remolque => (remesa.RemolqueId, remesa.RemolquePlaca),
+            _ => (null, null)
+        };
+        if (id is not { } activoId || string.IsNullOrWhiteSpace(placa) ||
+            _activos.GetById(activoId) is not { } activo)
+            throw new InvalidOperationException("La unidad asignada a la remesa debe estar registrada en Flota y tener placa.");
+
+        var motorista = activo.EsDeTerceros ? activo.Propietario : Ambito.Actual?.Nombre;
+        if (string.IsNullOrWhiteSpace(motorista) || motorista.Trim().Length > 200)
+            throw new InvalidOperationException("Complete el nombre del dueño de la unidad para registrar el boleto.");
+
+        return (placa, motorista.Trim());
+    }
+
+    public Remesa RegistrarPesaje(Remesa remesa, DatosComunesPesaje datos, BoletoPesaje boleto,
+        DateTime? finCarga = null, LecturasRemesa lecturas = default)
+    {
+        if (!_sesion.Puede(Permisos.Remesas.Recepcion))
+            throw new InvalidOperationException("No tienes permiso para registrar la recepción de remesas.");
+        if (!PuedeCargarBoleto(remesa) || !remesa.UsaBoletosPorUnidad)
+            throw new InvalidOperationException("La remesa debe estar en proceso con chuto y remolque.");
+        if (boleto.Unidad == UnidadBoletoPesaje.Chuto && remesa.VersionPesaje.HasValue)
+            throw new InvalidOperationException("El boleto del chuto ya está guardado. Continúe con el boleto del remolque.");
+
+        var orden = datos.OrdenCosecha.Trim();
+        var carga = datos.NumeroCarga.Trim();
+        if (orden.Length is 0 or > 30 || carga.Length is 0 or > 30)
+            throw new InvalidOperationException("Indique la orden de cosecha y el número de carga.");
+        if (!OdometroRemesa.EsValido(datos.DistanciaKm) || datos.DistanciaKm <= 0)
+            throw new InvalidOperationException("Indique la distancia positiva impresa en el boleto.");
+
+        var identificacion = ObtenerIdentificacionPesaje(remesa, boleto.Unidad);
+        if (!string.Equals(boleto.Placa, identificacion.Placa, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("La placa del boleto debe corresponder a la unidad asignada.");
+        if (string.IsNullOrWhiteSpace(boleto.NumeroEntrada) || boleto.NumeroEntrada.Length > 30 ||
+            string.IsNullOrWhiteSpace(boleto.Vehiculo) || boleto.Vehiculo.Length > 200 ||
+            string.IsNullOrWhiteSpace(boleto.OperadorBascula) || boleto.OperadorBascula.Length > 150 ||
+            boleto.Transportadora.Length > 200 || boleto.Observaciones.Length > 500)
+            throw new InvalidOperationException("Revise el número de entrada, el vehículo, el operador de báscula y la longitud de los datos.");
+        if (ErrorTiemposRecepcion(remesa, boleto.Entrada, finCarga) is { } error)
+            throw new InvalidOperationException(error);
+        if (boleto.Salida < boleto.Entrada)
+            throw new InvalidOperationException("La salida del boleto debe ser igual o posterior a su entrada.");
+        if (boleto.TaraKg <= 0 || boleto.BrutoKg < boleto.TaraKg)
+            throw new InvalidOperationException("Ingrese la tara en toneladas y un peso bruto igual o mayor que la tara.");
+
+        // Se guarda el nombre del dueño con el boleto para conservar el dato en futuras consultas.
+        boleto.Motorista = identificacion.Motorista;
+        var actualizada = remesa.Clonar();
+        actualizada.OrdenCosecha = orden;
+        actualizada.NumeroCarga = carga;
+        actualizada.DistanciaBoletoKm = datos.DistanciaKm;
+        actualizada.VersionPesaje = Guid.NewGuid();
+
+        if (boleto.Unidad == UnidadBoletoPesaje.Chuto)
+        {
+            _source.GuardarOperacion(remesa, actualizada, boletoPesaje: boleto);
+            return actualizada;
+        }
+
+        var chuto = _source.ObtenerBoletosPesaje(remesa.Id).SingleOrDefault(b => b.Unidad == UnidadBoletoPesaje.Chuto);
+        if (remesa.VersionPesaje is null || chuto is null)
+            throw new InvalidOperationException("Registre primero el boleto del chuto.");
+        if (remesa.OrdenCosecha != orden || remesa.NumeroCarga != carga || remesa.DistanciaBoletoKm != datos.DistanciaKm)
+            throw new InvalidOperationException("La colecta, la carga y la distancia deben coincidir con el boleto del chuto.");
+        if (string.Equals(chuto.NumeroEntrada, boleto.NumeroEntrada, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Indique el número de entrada propio del remolque.");
+        if (chuto.NetoKg == 0 && boleto.NetoKg == 0)
+            throw new InvalidOperationException("El peso neto total de la remesa debe ser mayor que cero.");
+        if (ErrorTiemposRecepcion(remesa, chuto.Entrada, finCarga) is { } errorChuto)
+            throw new InvalidOperationException(errorChuto);
+
+        actualizada.LlegadaCentral = chuto.Entrada;
+        actualizada.FinCarga = finCarga ?? remesa.FinCarga;
+        GuardarLecturasFinales(actualizada, lecturas);
+        actualizada.PesoBrutoT = chuto.BrutoToneladas + boleto.BrutoToneladas;
+        actualizada.TaraT = chuto.TaraToneladas + boleto.TaraToneladas;
+        actualizada.Estado = EstadoRemesa.Recibida;
+        _source.GuardarOperacion(remesa, actualizada, lecturas.Chuto, boletoPesaje: boleto);
+        return actualizada;
+    }
+
+    private void GuardarLecturasFinales(Remesa remesa, LecturasRemesa lecturas)
+    {
+        if (ErrorLecturas(remesa, ServiciosParaRecepcion(remesa), lecturas, finales: true) is { } error)
+            throw new InvalidOperationException(error);
+        if ((lecturas.Cosechadora.HasValue || lecturas.Tractor.HasValue || lecturas.Alzadora.HasValue) &&
+            remesa.FinCarga == default)
+            throw new InvalidOperationException("Indique la fecha y la hora del fin de carga para registrar los horómetros finales.");
+
+        remesa.OdometroInicioKm ??= lecturas.OdometroInicialHistorico;
+        remesa.OdometroLlegadaKm = lecturas.Chuto;
+        remesa.HorometroFinCosechadora = lecturas.Cosechadora;
+        remesa.HorometroFinTractor = lecturas.Tractor;
+        remesa.HorometroFinAlzadora = lecturas.Alzadora;
     }
 
     public static string? ErrorTiemposRecepcion(Remesa remesa, DateTime llegada, DateTime? finCarga)
@@ -256,47 +504,6 @@ public sealed class RemesaService
             return "El fin de carga debe estar entre el inicio de carga y la llegada al central.";
 
         return null;
-    }
-
-    public Remesa CompletarOdometros(Remesa remesa, decimal inicio, decimal llegada, string motivo)
-    {
-        if (!_sesion.Puede(Permisos.Remesas.RegularizarOdometro))
-            throw new InvalidOperationException("No tienes permiso para completar odómetros históricos.");
-
-        if (!PuedeCompletarOdometros(remesa))
-            throw new InvalidOperationException("Solo puede completar odómetros de una remesa recibida y pendiente de facturar.");
-
-        motivo = motivo.Trim();
-        if (motivo.Length is 0 or > OdometroRemesa.MaximoMotivo)
-            throw new InvalidOperationException(
-                $"Indique el motivo y la fuente de las lecturas, con hasta {OdometroRemesa.MaximoMotivo} caracteres.");
-
-        var actualizada = remesa.Clonar();
-        actualizada.OdometroInicioKm ??= inicio;
-        actualizada.OdometroLlegadaKm ??= llegada;
-        ValidarOdometros(actualizada.OdometroInicioKm, actualizada.OdometroLlegadaKm.Value);
-
-        var evento = new EventoOperacion
-        {
-            RemesaId = remesa.Id,
-            Tipo = TipoEventoOperacion.Edicion,
-            FechaHora = DateTime.Now,
-            Descripcion = $"Odómetros completados · Inicio {Lectura(actualizada.OdometroInicioKm)} · " +
-                          $"Llegada {Lectura(actualizada.OdometroLlegadaKm)} · {motivo}",
-            Autor = _sesion.UsuarioActual?.NombreCompleto ?? string.Empty,
-            OrigenId = remesa.Id
-        };
-        _source.GuardarOperacion(remesa, actualizada, actualizada.OdometroLlegadaKm, evento);
-        return actualizada;
-    }
-
-    private static void ValidarOdometros(decimal? inicio, decimal llegada)
-    {
-        if (inicio is not { } lectura)
-            throw new InvalidOperationException("Indique el odómetro inicial de la remesa.");
-
-        if (OdometroRemesa.ErrorRecorrido(lectura, llegada) is { } error)
-            throw new InvalidOperationException(error);
     }
 
     private static string Lectura(decimal? valor) => valor is { } lectura ? $"{lectura:N2} km" : "—";
@@ -314,19 +521,22 @@ public sealed class RemesaService
     /// Campos que la normativa exige tener llenos ("Todos los datos de la Remesa de caña deben ser
     /// llenados") al confirmar. Los datos del boleto se registran en la recepción.
     /// </summary>
-    public static bool EstaCompleta(Remesa remesa, out string? faltantes, bool exigirOdometro = true)
+    public static bool EstaCompleta(Remesa remesa, out string? faltantes)
     {
         var pendientes = new List<string>();
 
         if (remesa.FincaId == 0) pendientes.Add("finca");
         if (string.IsNullOrWhiteSpace(remesa.LoteNombre)) pendientes.Add("lote");
         if (string.IsNullOrWhiteSpace(remesa.TablonNombre)) pendientes.Add("tablón");
-        if (remesa.OperadorId == 0) pendientes.Add("operador");
+        if (remesa.TipoCosecha == TipoCosecha.Mecanizada && remesa.OperadorId == 0)
+            pendientes.Add("operador");
         if (remesa.TractoristaId == 0) pendientes.Add("tractorista");
         if (remesa.ChoferId == 0) pendientes.Add("chofer");
-        if (remesa.VehiculoId == 0) pendientes.Add("placa");
-        if (exigirOdometro && (remesa.OdometroInicioKm is not { } odometro || !OdometroRemesa.EsValido(odometro)))
-            pendientes.Add("odómetro inicial válido");
+        if (remesa.VehiculoId == 0) pendientes.Add("chuto");
+        if (remesa.RemolqueId is null) pendientes.Add("remolque");
+        if (remesa.TipoCosecha == TipoCosecha.Mecanizada && remesa.CosechadoraId is null)
+            pendientes.Add("cosechadora");
+        if (remesa.TractorId is null) pendientes.Add("tractor");
         if (remesa.RemeseroId == 0) pendientes.Add("remesero");
         if (string.IsNullOrWhiteSpace(remesa.NucleoCorteCodigo)) pendientes.Add("núcleo de corte");
         if (string.IsNullOrWhiteSpace(remesa.NucleoAlzaEmpujeCodigo)) pendientes.Add("núcleo de alza y empuje");

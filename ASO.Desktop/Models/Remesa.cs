@@ -2,6 +2,15 @@ using System;
 
 namespace ASO.Desktop.Models;
 
+[Flags]
+public enum ServiciosPropios
+{
+    Ninguno = 0,
+    Corte = 1,
+    AlzaEmpuje = 2,
+    Transporte = 4
+}
+
 /// <summary>Forma en que se cortó la caña, según el reglamento de remesas.</summary>
 public enum TipoCosecha
 {
@@ -40,6 +49,8 @@ public class Remesa : IEntidad<int>, IDeOrganizacion
     public int FincaId { get; set; }
     public string FincaCodigoCam { get; set; } = string.Empty;
     public string FincaNombre { get; set; } = string.Empty;
+    public string FincaIdentificacionTexto => string.Join(" · ",
+        new[] { FincaCodigoCam, FincaNombre }.Where(p => !string.IsNullOrWhiteSpace(p)));
     public string LoteNombre { get; set; } = string.Empty;
     public string TablonNombre { get; set; } = string.Empty;
     public TipoCosecha TipoCosecha { get; set; }
@@ -53,17 +64,52 @@ public class Remesa : IEntidad<int>, IDeOrganizacion
     public string TractoristaNombre { get; set; } = string.Empty;
     public string TractoristaNucleoCodigo { get; set; } = string.Empty;
 
+    public int? CosechadoraId { get; set; }
+    public string? CosechadoraCodigo { get; set; }
+    public decimal? HorometroInicioCosechadora { get; set; }
+    public decimal? HorometroFinCosechadora { get; set; }
+    public int? TractorId { get; set; }
+    public string? TractorCodigo { get; set; }
+    public decimal? HorometroInicioTractor { get; set; }
+    public decimal? HorometroFinTractor { get; set; }
+    public int? AlzadoraId { get; set; }
+    public string? AlzadoraCodigo { get; set; }
+    public decimal? HorometroInicioAlzadora { get; set; }
+    public decimal? HorometroFinAlzadora { get; set; }
+
+    public (decimal? Inicio, decimal? Fin, string? Codigo) HorometrosDe(int activoId) =>
+        activoId == CosechadoraId ? (HorometroInicioCosechadora, HorometroFinCosechadora, CosechadoraCodigo)
+        : activoId == TractorId ? (HorometroInicioTractor, HorometroFinTractor, TractorCodigo)
+        : activoId == AlzadoraId ? (HorometroInicioAlzadora, HorometroFinAlzadora, AlzadoraCodigo)
+        : (null, null, null);
+
     public int ChoferId { get; set; }
     public string ChoferNombre { get; set; } = string.Empty;
 
     public int VehiculoId { get; set; }
     public string VehiculoPlaca { get; set; } = string.Empty;
+    public int? RemolqueId { get; set; }
+    public string? RemolquePlaca { get; set; }
+    public string PlacasTransporteTexto => string.IsNullOrEmpty(RemolquePlaca)
+        ? $"Chuto {VehiculoPlaca}"
+        : $"Chuto {VehiculoPlaca} · Remolque {RemolquePlaca}";
+
     public decimal? OdometroInicioKm { get; set; }
     public decimal? OdometroLlegadaKm { get; set; }
     public decimal? KilometrosRecorridos => OdometroInicioKm is >= 0 && OdometroLlegadaKm > OdometroInicioKm
         ? OdometroLlegadaKm - OdometroInicioKm
         : null;
     public string KilometrosTexto => KilometrosRecorridos is { } km ? $"{km:N2} km" : "—";
+    public decimal? DistanciaBoletoKm { get; set; }
+    public decimal? KilometrosEstimadosRemolque => KilometrosRecorridos ?? DistanciaBoletoKm;
+    public decimal? KilometrosFacturables => DistanciaBoletoKm ?? KilometrosRecorridos;
+    public string KilometrosFacturablesTexto => KilometrosFacturables is { } km ? $"{km:N2} km" : "—";
+    public string OrdenCosecha { get; set; } = string.Empty;
+    public string NumeroCarga { get; set; } = string.Empty;
+    public Guid? VersionPesaje { get; set; }
+    public bool UsaBoletosPorUnidad => RemolqueId.HasValue && Boleto is null;
+    public string ReferenciaBoleto => VersionPesaje.HasValue ? $"Colecta {OrdenCosecha} · Carga {NumeroCarga}"
+        : Boleto?.NumeroTexto ?? "—";
 
     public int RemeseroId { get; set; }
     public string RemeseroNombre { get; set; } = string.Empty;
@@ -72,6 +118,7 @@ public class Remesa : IEntidad<int>, IDeOrganizacion
     public string NucleoCorteCodigo { get; set; } = string.Empty;
     public string NucleoAlzaEmpujeCodigo { get; set; } = string.Empty;
     public string NucleoTransporteCodigo { get; set; } = string.Empty;
+    public ServiciosPropios? ServiciosConfirmadosParaCobro { get; set; }
 
     // --- Tiempos ---
     public DateTime InicioCarga { get; set; }
@@ -92,7 +139,7 @@ public class Remesa : IEntidad<int>, IDeOrganizacion
     /// </summary>
     public BoletoCentral? Boleto { get; set; }
 
-    public bool TieneBoleto => Boleto is not null;
+    public bool TieneBoleto => Boleto is not null || (VersionPesaje.HasValue && Estado == EstadoRemesa.Recibida);
 
     // --- Documento ---
     public EstadoRemesa Estado { get; set; }
@@ -124,6 +171,10 @@ public class Remesa : IEntidad<int>, IDeOrganizacion
         EstadoRemesa.Recibida => "Recibida",
         _ => "Anulada"
     };
+
+    public string RecepcionTexto => Estado == EstadoRemesa.Confirmada && VersionPesaje.HasValue
+        ? "Pendiente de boleto del remolque"
+        : EstadoTexto;
 
     public string TipoCosechaTexto => TipoCosecha == TipoCosecha.Manual ? "Manual" : "Mecanizada";
 

@@ -3,14 +3,14 @@ using ASO.Desktop.Controls;
 
 namespace ASO.Desktop.Models;
 
-/// <summary>Clase de activo. Camión y Chuto son transporte; el resto son máquinas de campo.</summary>
+/// <summary>Clase de activo. Chuto y Remolque son unidades de transporte.</summary>
 public enum TipoActivo
 {
-    Cosechadora,
-    Tractor,
-    Alzadora,
-    Camion,
-    Chuto
+    Cosechadora = 0,
+    Tractor = 1,
+    Alzadora = 2,
+    Chuto = 4,
+    Remolque = 5
 }
 
 /// <summary>Situación operativa del activo. No es dato de ficha: se cambia por comando.</summary>
@@ -22,12 +22,8 @@ public enum EstadoActivo
 }
 
 /// <summary>
-/// Activo de la flota: máquina de campo (cosechadora, tractor, alzadora) o unidad de transporte
-/// (camión, chuto). Es el catálogo único: el combo de unidades de la remesa lo lee filtrando
-/// por <see cref="EsTransporte"/>.
-///
-/// El uso se mide con dos instrumentos distintos: horómetro (horas, máquinas) y odómetro
-/// (kilómetros, transporte); por eso son dos campos y no uno.
+/// Activo de la flota. Las máquinas registran horas, los chutos lecturas de odómetro y
+/// los remolques estiman su uso a partir del recorrido de las remesas.
 /// </summary>
 public class ActivoFlota : IEntidad<int>, IDeOrganizacion
 {
@@ -44,7 +40,7 @@ public class ActivoFlota : IEntidad<int>, IDeOrganizacion
     /// <summary>Solo transporte; es el dato que identifica la unidad en la remesa.</summary>
     public string Placa { get; set; } = string.Empty;
 
-    /// <summary>En transporte reproduce el texto que ve el combo de remesas (p. ej. "Chuto Mack + batea cañera").</summary>
+    /// <summary>Descripción libre de la unidad.</summary>
     public string Descripcion { get; set; } = string.Empty;
 
     public decimal? HorometroHoras { get; set; }            // máquinas
@@ -52,16 +48,20 @@ public class ActivoFlota : IEntidad<int>, IDeOrganizacion
 
     public EstadoActivo Estado { get; set; }
     public string Notas { get; set; } = string.Empty;
+    public bool EsDeTerceros { get; set; }
+    public string Propietario { get; set; } = string.Empty;
 
-    public bool EsTransporte => Tipo is TipoActivo.Camion or TipoActivo.Chuto;
+    public bool EsTransporte => Tipo is TipoActivo.Chuto or TipoActivo.Remolque;
+    public bool TieneInstrumento => Tipo != TipoActivo.Remolque;
 
     public string TipoTexto => Tipo switch
     {
         TipoActivo.Cosechadora => "Cosechadora",
         TipoActivo.Tractor => "Tractor",
         TipoActivo.Alzadora => "Alzadora",
-        TipoActivo.Camion => "Camión",
-        _ => "Chuto"
+        TipoActivo.Chuto => "Chuto",
+        TipoActivo.Remolque => "Remolque",
+        _ => Tipo.ToString()
     };
 
     public string EstadoTexto => Estado switch
@@ -86,7 +86,7 @@ public class ActivoFlota : IEntidad<int>, IDeOrganizacion
         TipoActivo.Cosechadora => Iconos.Cosechadora,
         TipoActivo.Tractor => Iconos.Tractor,
         TipoActivo.Alzadora => Iconos.Alzadora,
-        TipoActivo.Camion => Iconos.Camion,
+        TipoActivo.Chuto => Iconos.Camion,
         _ => Iconos.Vehiculo
     };
 

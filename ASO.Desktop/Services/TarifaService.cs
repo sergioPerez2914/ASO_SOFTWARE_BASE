@@ -79,21 +79,10 @@ public sealed class TarifaService
     /// mismo, y la comparación dejaría de servir para reclamar.
     /// </summary>
     public IReadOnlyList<CobroDeServicio> CalcularCobroPorServicio(Remesa remesa, decimal toneladas,
-                                                                  DateTime fecha)
-    {
-        var km = remesa.KilometrosRecorridos ?? throw new InvalidOperationException(
-            $"Complete los odómetros de la remesa N.º {remesa.Id} para calcular el transporte.");
-        return
-        [
-            Cobro(ServicioZafra.Corte, remesa.NucleoCorteCodigo, toneladas, UnidadTarifa.Tonelada),
-            Cobro(ServicioZafra.AlzaEmpuje, remesa.NucleoAlzaEmpujeCodigo, toneladas, UnidadTarifa.Tonelada),
-            Cobro(ServicioZafra.Transporte, remesa.NucleoTransporteCodigo, km, UnidadTarifa.Kilometro)
-        ];
-
-        CobroDeServicio Cobro(ServicioZafra servicio, string nucleo, decimal cantidad, UnidadTarifa unidad)
-            => new(servicio, nucleo, cantidad, unidad,
-                ExigirVigente(servicio, AmbitoTarifa.Cobro, fecha, unidad).MontoPorUnidad);
-    }
+        DateTime fecha, ServiciosPropios servicios) =>
+        CobroRemesa.Cantidades(remesa, toneladas, servicios)
+            .Select(c => new CobroDeServicio(c.Servicio, c.Codigo, c.Cantidad, c.Unidad,
+                ExigirVigente(c.Servicio, AmbitoTarifa.Cobro, fecha, c.Unidad).MontoPorUnidad)).ToArray();
 
     /// <summary>
     /// Valida una tarifa antes de guardarla. Dos tarifas activas del mismo servicio, ámbito y
@@ -149,7 +138,7 @@ public sealed class TarifaService
         return a.VigenteDesde.Date <= finB.Date && b.VigenteDesde.Date <= finA.Date;
     }
 
-    private static string TextoServicio(ServicioZafra servicio) => servicio switch
+    internal static string TextoServicio(ServicioZafra servicio) => servicio switch
     {
         ServicioZafra.Corte => "Corte",
         ServicioZafra.AlzaEmpuje => "Alza y empuje",

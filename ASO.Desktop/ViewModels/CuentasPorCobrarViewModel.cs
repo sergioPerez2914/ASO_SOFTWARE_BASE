@@ -13,23 +13,20 @@ namespace ASO.Desktop.ViewModels;
 /// <summary>
 /// Una remesa cerrada que todavía no está en ninguna factura: plata por cobrar esperando.
 ///
-/// Trae al lado lo que el central reconoció pagar en su boleto y lo que sale del tarifario.
-/// Los descuentos del boleto son tarifas por tonelada, así que "Según boleto" es
-/// <c>DescuentosDeServicio × neto</c> — la misma cifra que el Total servicio de Reportes ·
-/// Cobro por Servicio. La DIFERENCIA se calcula solo con los tres descuentos tarifados
-/// (<see cref="BoletoCentral.DescuentosTarifados"/>): Administración no tiene tarifa con la
-/// cual compararla, y sumarla haría que toda fila mostrara una diferencia que no es reclamo.
+/// Compara el estimado con los conceptos propios declarados en el boleto histórico.
 /// </summary>
 public sealed class RemesaPorFacturar
 {
-    public RemesaPorFacturar(Remesa remesa, decimal? cobroEstimado, string? bloqueo = null)
+    public RemesaPorFacturar(Remesa remesa, ServiciosPropios? servicios, decimal? cobroEstimado, string? bloqueo = null)
     {
         Remesa = remesa;
+        Servicios = servicios;
         CobroEstimado = cobroEstimado;
         Bloqueo = bloqueo;
     }
 
     public Remesa Remesa { get; }
+    public ServiciosPropios? Servicios { get; }
     public decimal? CobroEstimado { get; }
     public string? Bloqueo { get; }
     public bool PuedeFacturarse => CobroEstimado.HasValue;
@@ -37,19 +34,23 @@ public sealed class RemesaPorFacturar
     public int Id => Remesa.Id;
     public string FincaNombre => Remesa.FincaNombre;
     public string FechaTexto => Remesa.LlegadaCentral?.ToString("dd/MM/yyyy") ?? "—";
-    public string BoletoTexto => Remesa.Boleto?.NumeroTexto ?? "—";
-    public string ToneladasTexto => (Remesa.PesoNetoT ?? 0m).ToString("N2", CultureInfo.CurrentCulture);
-    public string KilometrosTexto => Remesa.KilometrosTexto;
+    public string BoletoTexto => Remesa.ReferenciaBoleto;
+    public string ToneladasTexto => (Remesa.PesoNetoT ?? 0m).ToString("N3", CultureInfo.CurrentCulture);
+    public decimal? KilometrosParaCobro => Servicios?.HasFlag(ServiciosPropios.Transporte) == true
+        ? Remesa.KilometrosFacturables : null;
+    public string KilometrosTexto => KilometrosParaCobro is { } km ? $"{km:N2} km" : "—";
 
     public string CobroEstimadoTexto => Texto(CobroEstimado);
-    public string DeclaradoTexto => Texto(Remesa.Boleto is { } b
-        ? b.DescuentosDeServicio * (Remesa.PesoNetoT ?? 0m)
-        : null);
+    public string DeclaradoTexto => Texto(Declarado);
 
-    private decimal? Diferencia =>
-        CobroEstimado is { } estimado && Remesa.Boleto is { } boleto
-            ? boleto.DescuentosTarifados * (Remesa.PesoNetoT ?? 0m) - estimado
-            : null;
+    private decimal? Declarado => Remesa.Boleto is { } boleto && Servicios is { } servicios &&
+        servicios != ServiciosPropios.Ninguno && Remesa.PesoNetoT is { } neto
+        ? neto * ((servicios.HasFlag(ServiciosPropios.Corte) ? boleto.DescuentoCorte : 0m)
+            + (servicios.HasFlag(ServiciosPropios.AlzaEmpuje) ? boleto.DescuentoAlzaEmpuje : 0m)
+            + (servicios.HasFlag(ServiciosPropios.Transporte) ? boleto.DescuentoTransporte : 0m))
+        : null;
+
+    private decimal? Diferencia => Declarado - CobroEstimado;
 
     public string DiferenciaTexto => Diferencia is { } d
         ? d.ToString("+#,##0.00;-#,##0.00;0,00", CultureInfo.CurrentCulture)
@@ -102,7 +103,8 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
         _banco = new BancoService(DataSourceFactory.CrearMovimientosBanco(),
                                   DataSourceFactory.CrearCuentasBancarias(), sesion);
         _servicio = new FacturaClienteService(facturas, DataSourceFactory.CrearRemesas(), tarifas,
-                                              DataSourceFactory.CrearEventosOperacion(), _banco, sesion);
+            DataSourceFactory.CrearEventosOperacion(), _banco, sesion,
+            new NucleoColaboradorService(DataSourceFactory.CrearNucleosColaboradores(), sesion));
 
         CambiarFiltroEstadoCommand = new RelayCommand<string>(filtro =>
         {
@@ -184,10 +186,10 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
         set { if (value) VistaActual = VistaPendientes; }
     }
 
-    public string PendientesTexto => $"Remesas por facturar ({RemesasPorFacturar.Count})";
+    public string PendientesTexto => $"Remesas por facturar ({RemesasPorFacturar.Count(r => r.Servicios != ServiciosPropios.Ninguno)})";
 
     public string TotalesTexto => SelectedItem is { } f
-        ? $"{f.RemesasTexto} · {f.Toneladas:N2} t · total {f.TotalTexto}"
+        ? $"{f.RemesasTexto} · {f.Toneladas:N3} t · total {f.TotalTexto}"
         : string.Empty;
 
     /// <summary>Estado de la cartera, visible sin ir al dashboard del módulo.</summary>
@@ -225,13 +227,17 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
 
     private RemesaPorFacturar EvaluarRemesa(Remesa remesa)
     {
+        var servicios = _servicio.ServiciosParaCobro(remesa);
+        if (servicios == ServiciosPropios.Ninguno)
+            return new RemesaPorFacturar(remesa, servicios, null, CobroRemesa.SinServicios);
+
         try
         {
-            return new RemesaPorFacturar(remesa, _servicio.CalcularCobros(remesa).Sum(c => c.Monto));
+            return new RemesaPorFacturar(remesa, servicios, _servicio.CalcularCobros(remesa).Sum(c => c.Monto));
         }
         catch (InvalidOperationException ex)
         {
-            return new RemesaPorFacturar(remesa, null, ex.Message);
+            return new RemesaPorFacturar(remesa, servicios, null, ex.Message);
         }
     }
 

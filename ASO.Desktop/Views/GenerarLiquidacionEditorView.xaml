@@ -21,9 +21,11 @@
     </StackPanel>
 
     <StackPanel Visibility="{Binding EsNucleo, Converter={StaticResource BoolToVis}}">
-      <TextBlock Text="Núcleo" Style="{StaticResource FormLabelStyle}" />
-      <TextBlock Text="{Binding NucleoTexto, Mode=OneWay}"
-                 Style="{StaticResource FormValorCalculadoStyle}" />
+      <controls:FormField Etiqueta="Núcleo">
+        <ComboBox Style="{StaticResource FormComboBoxStyle}"
+                  ItemsSource="{Binding Nucleos}" DisplayMemberPath="Etiqueta"
+                  SelectedItem="{Binding NucleoSeleccionado}" />
+      </controls:FormField>
     </StackPanel>
 
     <StackPanel Visibility="{Binding EsEmpleado, Converter={StaticResource BoolToVis}}">

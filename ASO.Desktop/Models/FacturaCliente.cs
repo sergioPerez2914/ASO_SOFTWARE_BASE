@@ -136,7 +136,8 @@ public class FacturaClienteLinea
     public string RemesaTexto => $"Nº {RemesaId}";
 
     private string UnidadTexto => UnidadFacturable == UnidadTarifa.Kilometro ? "km" : "t";
-    public string CantidadTexto => $"{CantidadFacturable ?? Toneladas:N2} {UnidadTexto}";
+    public string CantidadTexto =>
+        $"{(CantidadFacturable ?? Toneladas).ToString(UnidadFacturable == UnidadTarifa.Kilometro ? "N2" : "N3")} {UnidadTexto}";
     public string TarifaTexto => $"{TarifaMonto:N2} / {UnidadTexto}";
 
     public string MontoTexto => Monto.ToString("N2");

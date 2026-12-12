@@ -136,7 +136,7 @@ public sealed class SeguimientoService
 
         if (remesa.FinCarga != default)
             yield return Crear(remesa.Id, TipoEventoOperacion.FinCarga, remesa.FinCarga,
-                $"Carga completa en la unidad {remesa.VehiculoPlaca}, a cargo de {remesa.ChoferNombre}.");
+                $"Carga completa · {remesa.PlacasTransporteTexto} · Chofer {remesa.ChoferNombre}.");
 
         if (remesa.FechaConfirmacion is { } confirmacion)
             yield return Crear(remesa.Id, TipoEventoOperacion.Confirmacion, confirmacion,
@@ -149,11 +149,11 @@ public sealed class SeguimientoService
 
             if (remesa.PesoNetoT is { } neto)
                 yield return Crear(remesa.Id, TipoEventoOperacion.Pesaje, llegada,
-                    $"Bruto {remesa.PesoBrutoT:N2} t − tara {remesa.TaraT:N2} t = neto {neto:N2} t." +
+                    $"Bruto {remesa.PesoBrutoT:N3} t − tara {remesa.TaraT:N3} t = neto {neto:N3} t." +
                     (remesa.Boleto is { } boleto
                         ? $" Boleto {boleto.NumeroTexto} · {boleto.CalidadTexto}" +
                           $" · valor líquido {boleto.ValorLiquido:N2}."
-                        : string.Empty));
+                        : $" {remesa.ReferenciaBoleto}."));
         }
 
         if (remesa.FechaAnulacion is { } anulacion)
@@ -361,7 +361,7 @@ public sealed class SeguimientoService
                 yield return new DatoEvento("Operador", remesa.OperadorNombre);
                 yield return new DatoEvento("Tractorista", remesa.TractoristaNombre);
                 yield return new DatoEvento("Chofer", remesa.ChoferNombre);
-                yield return new DatoEvento("Unidad", remesa.VehiculoPlaca);
+                yield return new DatoEvento("Transporte", remesa.PlacasTransporteTexto);
                 if (remesa.InicioCarga != default)
                     yield return new DatoEvento("Inicio de carga", remesa.InicioCarga.ToString("dd/MM/yyyy HH:mm"));
                 if (remesa.FinCarga != default)
@@ -370,7 +370,7 @@ public sealed class SeguimientoService
 
             case TipoEventoOperacion.LlegadaCentral:
             case TipoEventoOperacion.Pesaje:
-                yield return new DatoEvento("Unidad", remesa.VehiculoPlaca);
+                yield return new DatoEvento("Transporte", remesa.PlacasTransporteTexto);
                 yield return new DatoEvento("Chofer", remesa.ChoferNombre);
                 yield return new DatoEvento("Peso bruto", Toneladas(remesa.PesoBrutoT));
                 yield return new DatoEvento("Tara", Toneladas(remesa.TaraT));

@@ -147,7 +147,7 @@
                     <TextBlock FontSize="{StaticResource FsCaption}" Margin="0,4,0,0"
                                Foreground="{DynamicResource TextMutedBrush}">
                       <Run Text="{Binding InicioCarga, Mode=OneWay, StringFormat={}{0:dd/MM/yyyy HH:mm}}" />
-                      <Run Text=" · " /><Run Text="{Binding VehiculoPlaca, Mode=OneWay}" />
+                      <Run Text=" · " /><Run Text="{Binding PlacasTransporteTexto, Mode=OneWay}" />
                     </TextBlock>
                   </StackPanel>
 
@@ -191,7 +191,7 @@
                 <Run Text="{Binding FincaCodigoCam, Mode=OneWay}" />
                 <Run Text=" · " /><Run Text="{Binding FincaNombre, Mode=OneWay}" />
                 <Run Text=" — " /><Run Text="{Binding UbicacionTexto, Mode=OneWay}" />
-                <Run Text=" — Placa " /><Run Text="{Binding VehiculoPlaca, Mode=OneWay}" />
+                <Run Text=" — " /><Run Text="{Binding PlacasTransporteTexto, Mode=OneWay}" />
               </TextBlock>
             </StackPanel>
 

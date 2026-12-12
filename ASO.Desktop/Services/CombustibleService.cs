@@ -97,6 +97,9 @@ public sealed class CombustibleService
         var activo = _activos.GetById(vale.ActivoId)
             ?? throw new InvalidOperationException("El activo indicado ya no existe en la flota.");
 
+        if (activo.Tipo == TipoActivo.Remolque)
+            throw new InvalidOperationException("Los remolques no reciben vales de combustible.");
+
         var lecturaAnterior = LecturaActual(activo);
         if (vale.Lectura is { } lectura && lecturaAnterior is { } anterior && lectura < anterior)
             throw new InvalidOperationException(

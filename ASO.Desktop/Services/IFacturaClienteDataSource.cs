@@ -8,5 +8,5 @@ namespace ASO.Desktop.Services;
 /// </summary>
 public interface IFacturaClienteDataSource : ICrudDataSource<FacturaCliente, int>
 {
-    void Emitir(FacturaCliente factura, IReadOnlyList<FacturaClienteLinea> transportes);
+    FacturaCliente Emitir(FacturaCliente factura);
 }

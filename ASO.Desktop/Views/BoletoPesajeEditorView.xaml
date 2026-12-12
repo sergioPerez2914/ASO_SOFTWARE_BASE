@@ -1,0 +1,105 @@
+<UserControl x:Class="ASO.Desktop.Views.BoletoPesajeEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:ASO.Desktop.Controls">
+  <UserControl.Resources>
+    <DataTemplate x:Key="FechaHoraPesaje">
+      <StackPanel Orientation="Horizontal">
+        <DatePicker Width="156" Margin="0,0,12,0" Language="es-VE" SelectedDateFormat="Short"
+                    Style="{StaticResource FormDatePickerStyle}" SelectedDate="{Binding Fecha, Mode=TwoWay}" />
+        <TextBox Style="{StaticResource FormTextBoxStyle}" Width="44" MaxLength="2"
+                 TextAlignment="Center" ToolTip="Hora (00–23)" AutomationProperties.Name="Hora"
+                 Text="{Binding Hora, UpdateSourceTrigger=PropertyChanged}"
+                 PreviewTextInput="AceptarDigitos" LostFocus="CompletarDosDigitos" />
+        <TextBlock Text=":" VerticalAlignment="Center" Margin="4,0"
+                   Foreground="{DynamicResource TextPrimaryBrush}" />
+        <TextBox Style="{StaticResource FormTextBoxStyle}" Width="44" MaxLength="2"
+                 TextAlignment="Center" ToolTip="Minutos (00–59)" AutomationProperties.Name="Minutos"
+                 Text="{Binding Minuto, UpdateSourceTrigger=PropertyChanged}"
+                 PreviewTextInput="AceptarDigitos" LostFocus="CompletarDosDigitos" />
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <StackPanel>
+    <UniformGrid Columns="2">
+      <controls:FormField Etiqueta="Número de entrada" Requerido="True" Margin="0,0,12,0">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="30"
+                 Text="{Binding NumeroEntrada, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Número de carga" Requerido="True">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="{Binding EsRemolque}" MaxLength="30"
+                 Text="{Binding NumeroCarga, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
+    </UniformGrid>
+
+    <UniformGrid Columns="2">
+      <controls:FormField Etiqueta="Entrada (fecha y hora)" Requerido="True" Margin="0,0,12,0">
+        <ContentControl Content="{Binding Entrada}" ContentTemplate="{StaticResource FechaHoraPesaje}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Salida (fecha y hora)" Requerido="True">
+        <ContentControl Content="{Binding Salida}" ContentTemplate="{StaticResource FechaHoraPesaje}" />
+      </controls:FormField>
+    </UniformGrid>
+
+    <UniformGrid Columns="2" Margin="0,8,0,0">
+      <controls:FormField Etiqueta="Orden de cosecha o colecta" Requerido="True" Margin="0,0,12,0">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="{Binding EsRemolque}" MaxLength="30"
+                 Text="{Binding OrdenCosecha, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Código y descripción del vehículo" Requerido="True">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="200"
+                 Text="{Binding Vehiculo, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Motorista" Margin="0,0,12,0">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="True"
+                 Text="{Binding Motorista, Mode=OneWay}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Placa">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="True"
+                 Text="{Binding Placa, Mode=OneWay}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Transportadora" Margin="0,0,12,0">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="200"
+                 Text="{Binding Transportadora, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Finca">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="True"
+                 Text="{Binding Finca, Mode=OneWay}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Distancia impresa (km)" Requerido="True" Margin="0,0,12,0">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="{Binding EsRemolque}" MaxLength="20"
+                 Text="{Binding Distancia, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Operador de báscula" Requerido="True">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="150"
+                 Text="{Binding OperadorBascula, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
+    </UniformGrid>
+
+    <UniformGrid Columns="3" Margin="0,8,0,0">
+      <controls:FormField Etiqueta="Bruto (t)" Requerido="True" Margin="0,0,12,0">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="11"
+                 Text="{Binding Bruto, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Tara (t)" Requerido="True" Margin="0,0,12,0">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="11"
+                 Text="{Binding Tara, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Neto">
+        <TextBlock Text="{Binding Neto}" Style="{StaticResource FormValorCalculadoStyle}" />
+      </controls:FormField>
+    </UniformGrid>
+
+    <controls:FormField Etiqueta="Observaciones">
+      <TextBox Style="{StaticResource FormTextBoxStyle}" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="500"
+               Text="{Binding Observaciones, UpdateSourceTrigger=PropertyChanged}" />
+    </controls:FormField>
+
+    <StackPanel Visibility="{Binding EsRemolque, Converter={StaticResource BoolToVis}}" Margin="0,12,0,0">
+      <controls:FormField Etiqueta="Fin de carga (fecha y hora)" Requerido="{Binding RequiereFinCarga}">
+        <ContentControl Content="{Binding FinCarga}" ContentTemplate="{StaticResource FechaHoraPesaje}" />
+      </controls:FormField>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

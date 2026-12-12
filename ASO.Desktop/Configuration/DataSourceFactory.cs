@@ -1,4 +1,5 @@
 ﻿using ASO.Desktop.BD;
+using ASO.Desktop.Models;
 using ASO.Desktop.Services;
 
 namespace ASO.Desktop.Configuration;
@@ -73,6 +74,9 @@ public static class DataSourceFactory
 
     public static IActivoFlotaDataSource CrearActivosFlota() =>
         _activosFlota ??= new SqlActivoFlotaDataSource();
+
+    public static ICrudDataSource<NucleoColaborador, int> CrearNucleosColaboradores() =>
+        new SqlNucleoColaboradorDataSource();
 
     public static ILecturaTelemetriaDataSource CrearLecturasTelemetria() =>
         _lecturasTelemetria ??= new SqlLecturaTelemetriaDataSource();

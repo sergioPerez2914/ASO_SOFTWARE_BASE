@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using System.Windows.Input;
 using ASO.Desktop.Models;
 using ASO.Desktop.Services;
 
@@ -16,17 +17,55 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
     private const string FormatoHora = @"hh\:mm";
 
     private readonly Remesa _original;
+    private readonly RemesaService _servicio;
+    private readonly NucleoColaboradorService _colaboradores;
+    private readonly IServicioDialogo _dialogos;
     private DateTime _inicio;
+    private LecturasRemesa _lecturas;
 
     public RemesaEditorViewModel(Remesa original,
                                  IFincaDataSource fincas,
                                  IPersonalCampoDataSource personal,
-                                 IActivoFlotaDataSource flota)
+                                 IActivoFlotaDataSource flota,
+                                 FlotaService gestionFlota,
+                                 NucleoColaboradorService colaboradores,
+                                 IServicioDialogo dialogos,
+                                 SolicitudesDeCambio solicitudes,
+                                 RemesaService servicio)
     {
         _original = original;
+        _servicio = servicio;
+        _colaboradores = colaboradores;
+        _dialogos = dialogos;
 
         Fincas = [.. fincas.GetAll()];
-        Vehiculos = [.. flota.GetAll().Where(a => a.EsTransporte).OrderBy(a => a.Codigo)];
+        var activos = flota.GetAll().OrderBy(a => a.Codigo).ToArray();
+        Vehiculos = [.. activos.Where(a => a.Tipo == TipoActivo.Chuto)];
+        Remolques = [.. activos.Where(a => a.Tipo == TipoActivo.Remolque && a.Estado == EstadoActivo.Operativo)];
+        Cosechadoras = [.. activos.Where(a => a.Tipo == TipoActivo.Cosechadora)];
+        Tractores = [.. activos.Where(a => a.Tipo == TipoActivo.Tractor)];
+        Alzadoras = [.. activos.Where(a => a.Tipo == TipoActivo.Alzadora)];
+        Nucleos = [.. colaboradores.ObtenerOpciones()];
+        NucleoCorte = SeleccionarNucleo(original.NucleoCorteCodigo);
+        NucleoAlzaEmpuje = SeleccionarNucleo(original.NucleoAlzaEmpujeCodigo);
+        NucleoTransporte = SeleccionarNucleo(original.NucleoTransporteCodigo);
+
+        AgregarCosechadoraExternaCommand = CrearComandoRegistroExterno(TipoActivo.Cosechadora, Cosechadoras,
+            activo => CosechadoraSeleccionada = activo);
+        AgregarTractorExternoCommand = CrearComandoRegistroExterno(TipoActivo.Tractor, Tractores,
+            activo => TractorSeleccionado = activo);
+        AgregarAlzadoraExternaCommand = CrearComandoRegistroExterno(TipoActivo.Alzadora, Alzadoras,
+            activo => AlzadoraSeleccionada = activo);
+        AgregarChutoExternoCommand = CrearComandoRegistroExterno(TipoActivo.Chuto, Vehiculos,
+            activo => VehiculoSeleccionado = activo);
+        AgregarRemolqueExternoCommand = CrearComandoRegistroExterno(TipoActivo.Remolque, Remolques,
+            activo => RemolqueSeleccionado = activo);
+        AgregarNucleoCommand = new RelayCommand(() =>
+        {
+            var editor = new NucleoColaboradorEditorViewModel(colaboradores);
+            if (dialogos.MostrarEditor(editor) && editor.Guardado is { } agregado)
+                Nucleos.Add(agregado);
+        }, () => colaboradores.PuedeRegistrar);
 
         var todoElPersonal = personal.GetAll().ToList();
         Operadores = [.. todoElPersonal.Where(p => p.Rol == RolCampo.Operador)];
@@ -44,6 +83,32 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
             InicioCargaFecha = ahora.Date;
             InicioCargaHora = ahora.ToString("HH:mm", CultureInfo.InvariantCulture);
         }
+
+        ICommand CrearComandoRegistroExterno(TipoActivo tipo, ObservableCollection<ActivoFlota> opciones,
+            Action<ActivoFlota> seleccionar) => new RelayCommand(() =>
+        {
+            if (solicitudes.RequierePeticion(Permisos.Flota.Crear))
+            {
+                solicitudes.Solicitar(Permisos.Flota.Crear, $"Registrar {tipo.ToString().ToLowerInvariant()} de terceros",
+                    nameof(ActivoFlota), string.Empty, Titulo);
+                return;
+            }
+            var editor = new ActivoEditorViewModel(new ActivoFlota { Estado = EstadoActivo.Operativo }, tipo);
+            if (!dialogos.MostrarEditor(editor))
+                return;
+            ActivoFlota activo;
+            try
+            {
+                activo = gestionFlota.Agregar(editor.ObtenerResultado());
+            }
+            catch (InvalidOperationException ex)
+            {
+                dialogos.Informar("Flota", ex.Message);
+                return;
+            }
+            opciones.Add(activo);
+            seleccionar(activo);
+        }, () => solicitudes.PuedeIntentar(Permisos.Flota.Crear));
     }
 
     public bool EsEdicion => _original.Id != 0;
@@ -55,8 +120,18 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
 
     // --- Catálogos ---
     public IReadOnlyList<Finca> Fincas { get; }
-    /// <summary>Solo camiones y chutos: el catalogo de flota tambien trae maquinas de campo.</summary>
-    public IReadOnlyList<ActivoFlota> Vehiculos { get; }
+    public ObservableCollection<ActivoFlota> Vehiculos { get; }
+    public ObservableCollection<ActivoFlota> Remolques { get; }
+    public ObservableCollection<ActivoFlota> Cosechadoras { get; }
+    public ObservableCollection<ActivoFlota> Tractores { get; }
+    public ObservableCollection<ActivoFlota> Alzadoras { get; }
+    public ObservableCollection<NucleoColaborador> Nucleos { get; }
+    public ICommand AgregarCosechadoraExternaCommand { get; }
+    public ICommand AgregarTractorExternoCommand { get; }
+    public ICommand AgregarAlzadoraExternaCommand { get; }
+    public ICommand AgregarChutoExternoCommand { get; }
+    public ICommand AgregarRemolqueExternoCommand { get; }
+    public ICommand AgregarNucleoCommand { get; }
     public IReadOnlyList<PersonalCampo> Operadores { get; }
     public IReadOnlyList<PersonalCampo> Tractoristas { get; }
     public IReadOnlyList<PersonalCampo> Choferes { get; }
@@ -111,7 +186,33 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
     public TipoCosecha TipoCosechaSeleccionado
     {
         get => _tipoCosecha;
-        set => SetProperty(ref _tipoCosecha, value);
+        set
+        {
+            if (!SetProperty(ref _tipoCosecha, value))
+                return;
+            if (!EsCosechaMecanizada)
+            {
+                OperadorSeleccionado = null;
+                CosechadoraSeleccionada = null;
+            }
+            OnPropertyChanged(nameof(EsCosechaMecanizada));
+        }
+    }
+
+    public bool EsCosechaMecanizada => TipoCosechaSeleccionado == TipoCosecha.Mecanizada;
+
+    private ActivoFlota? _tractor;
+    public ActivoFlota? TractorSeleccionado
+    {
+        get => _tractor;
+        set => SetProperty(ref _tractor, value);
+    }
+
+    private ActivoFlota? _cosechadora;
+    public ActivoFlota? CosechadoraSeleccionada
+    {
+        get => _cosechadora;
+        set => SetProperty(ref _cosechadora, value);
     }
 
     // --- Personal y vehículo ---
@@ -119,28 +220,15 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
     public PersonalCampo? OperadorSeleccionado
     {
         get => _operador;
-        set
-        {
-            if (SetProperty(ref _operador, value))
-                OnPropertyChanged(nameof(OperadorNucleoCodigo));
-        }
+        set => SetProperty(ref _operador, value);
     }
-
-    /// <summary>C.O.D del operador: se deriva del catálogo, no se teclea.</summary>
-    public string OperadorNucleoCodigo => OperadorSeleccionado?.NucleoCodigo ?? "—";
 
     private PersonalCampo? _tractorista;
     public PersonalCampo? TractoristaSeleccionado
     {
         get => _tractorista;
-        set
-        {
-            if (SetProperty(ref _tractorista, value))
-                OnPropertyChanged(nameof(TractoristaNucleoCodigo));
-        }
+        set => SetProperty(ref _tractorista, value);
     }
-
-    public string TractoristaNucleoCodigo => TractoristaSeleccionado?.NucleoCodigo ?? "—";
 
     private PersonalCampo? _chofer;
     public PersonalCampo? ChoferSeleccionado
@@ -153,15 +241,14 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
     public ActivoFlota? VehiculoSeleccionado
     {
         get => _vehiculo;
-        set { if (SetProperty(ref _vehiculo, value)) OdometroTexto = string.Empty; }
+        set => SetProperty(ref _vehiculo, value);
     }
 
-    private string _odometroTexto = string.Empty;
-    private decimal? _odometro;
-    public string OdometroTexto
+    private ActivoFlota? _remolque;
+    public ActivoFlota? RemolqueSeleccionado
     {
-        get => _odometroTexto;
-        set => SetProperty(ref _odometroTexto, value);
+        get => _remolque;
+        set => SetProperty(ref _remolque, value);
     }
 
     private PersonalCampo? _remesero;
@@ -171,14 +258,40 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
         set => SetProperty(ref _remesero, value);
     }
 
-    /// <summary>
-    /// C.O.D del núcleo, solo para mostrarlo. No se elige: una instalación atiende a un solo
-    /// núcleo y los tres servicios de la remesa (corte, alza y empuje, transporte) los presta
-    /// ese mismo núcleo.
-    /// </summary>
-    public string NucleoCodigo => Ambito.Actual?.CodigoCam ?? "—";
+    public NucleoColaborador? NucleoCorte { get; set; }
+    public NucleoColaborador? NucleoAlzaEmpuje { get; set; }
 
-    public string NucleoNombre => Ambito.Actual?.Nombre ?? string.Empty;
+    private bool _usaAlzadora;
+    public bool UsaAlzadora
+    {
+        get => _usaAlzadora;
+        set
+        {
+            if (SetProperty(ref _usaAlzadora, value) && !value)
+                AlzadoraSeleccionada = null;
+        }
+    }
+
+    private ActivoFlota? _alzadora;
+    public ActivoFlota? AlzadoraSeleccionada
+    {
+        get => _alzadora;
+        set => SetProperty(ref _alzadora, value);
+    }
+
+    public NucleoColaborador? NucleoTransporte { get; set; }
+
+    private NucleoColaborador? SeleccionarNucleo(string codigo)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+            return null;
+        var opcion = Nucleos.FirstOrDefault(n => string.Equals(n.CodigoCam, codigo, StringComparison.OrdinalIgnoreCase));
+        if (opcion is not null)
+            return opcion;
+        var historico = new NucleoColaborador { CodigoCam = codigo, Nombre = "Registrado en la remesa" };
+        Nucleos.Add(historico);
+        return historico;
+    }
 
     // --- Tiempos de carga (WPF no trae selector de hora: fecha + "HH:mm") ---
     private DateTime? _inicioCargaFecha;
@@ -202,11 +315,18 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
         TablonSeleccionado = Tablones.FirstOrDefault(t => t.Nombre == remesa.TablonNombre);
         TipoCosechaSeleccionado = remesa.TipoCosecha;
 
-        OperadorSeleccionado = Operadores.FirstOrDefault(p => p.Id == remesa.OperadorId);
+        if (EsCosechaMecanizada)
+        {
+            OperadorSeleccionado = Operadores.FirstOrDefault(p => p.Id == remesa.OperadorId);
+            CosechadoraSeleccionada = Cosechadoras.FirstOrDefault(a => a.Id == remesa.CosechadoraId);
+        }
         TractoristaSeleccionado = Tractoristas.FirstOrDefault(p => p.Id == remesa.TractoristaId);
+        TractorSeleccionado = Tractores.FirstOrDefault(a => a.Id == remesa.TractorId);
+        UsaAlzadora = remesa.AlzadoraId.HasValue;
+        AlzadoraSeleccionada = Alzadoras.FirstOrDefault(a => a.Id == remesa.AlzadoraId);
         ChoferSeleccionado = Choferes.FirstOrDefault(p => p.Id == remesa.ChoferId);
         VehiculoSeleccionado = Vehiculos.FirstOrDefault(v => v.Id == remesa.VehiculoId);
-        OdometroTexto = remesa.OdometroInicioKm?.ToString("0.##") ?? string.Empty;
+        RemolqueSeleccionado = Remolques.FirstOrDefault(r => r.Id == remesa.RemolqueId);
         RemeseroSeleccionado = Remeseros.FirstOrDefault(p => p.Id == remesa.RemeseroId);
 
         if (remesa.InicioCarga != default)
@@ -218,9 +338,33 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
 
     protected override bool Validar(out string? error)
     {
+        if (EsCosechaMecanizada && CosechadoraSeleccionada is null)
+        {
+            error = "Seleccione la cosechadora de la remesa.";
+            return false;
+        }
+
+        if (TractorSeleccionado is null)
+        {
+            error = "Seleccione el tractor de la remesa.";
+            return false;
+        }
+
+        if (UsaAlzadora && AlzadoraSeleccionada is null)
+        {
+            error = "Seleccione la alzadora de la remesa.";
+            return false;
+        }
+
         if (VehiculoSeleccionado is null)
         {
-            error = "Seleccione la gandola de la remesa.";
+            error = "Seleccione el chuto de la remesa.";
+            return false;
+        }
+
+        if (RemolqueSeleccionado is null)
+        {
+            error = "Seleccione el remolque de la remesa.";
             return false;
         }
 
@@ -231,21 +375,28 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
             return false;
         }
 
-        _odometro = null;
-        if (EsEdicion && !string.IsNullOrWhiteSpace(OdometroTexto))
-        {
-            if (!OdometroRemesa.TryLeer(OdometroTexto, out var lectura))
-            {
-                error = OdometroRemesa.FormatoEsperado;
-                return false;
-            }
-
-            _odometro = lectura;
-        }
-
         _inicio = InicioCargaFecha.Value.Date + hora;
-        error = null;
-        return true;
+        try
+        {
+            var remesa = ObtenerResultado();
+            var servicios = _servicio.ServiciosParaConfirmacion(remesa);
+            var anteriores = EsEdicion
+                ? _colaboradores.ResolverServiciosPropios(_original) ?? ServiciosPropios.Ninguno
+                : ServiciosPropios.Ninguno;
+            var editor = new LecturasRemesaEditorViewModel(remesa, servicios, _servicio, finales: false,
+                _original, anteriores);
+            error = null;
+            if (!editor.Capturar(_dialogos))
+                return false;
+
+            _lecturas = editor.Lecturas;
+            return true;
+        }
+        catch (InvalidOperationException ex)
+        {
+            error = ex.Message;
+            return false;
+        }
     }
 
     public override Remesa ObtenerResultado()
@@ -265,8 +416,17 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
             remesa.LoteNombre = lote;
         }
         remesa.TipoCosecha = TipoCosechaSeleccionado;
+        remesa.CosechadoraId = EsCosechaMecanizada ? CosechadoraSeleccionada?.Id : null;
+        remesa.TractorId = TractorSeleccionado?.Id;
+        remesa.AlzadoraId = UsaAlzadora ? AlzadoraSeleccionada?.Id : null;
 
-        if (OperadorSeleccionado is { } operador)
+        if (!EsCosechaMecanizada)
+        {
+            remesa.OperadorId = 0;
+            remesa.OperadorNombre = string.Empty;
+            remesa.OperadorNucleoCodigo = string.Empty;
+        }
+        else if (OperadorSeleccionado is { } operador)
         {
             remesa.OperadorId = operador.Id;
             remesa.OperadorNombre = operador.Nombre;
@@ -288,7 +448,12 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
 
         remesa.VehiculoId = VehiculoSeleccionado!.Id;
         remesa.VehiculoPlaca = VehiculoSeleccionado.Placa;
-        remesa.OdometroInicioKm = _odometro;
+        remesa.RemolqueId = RemolqueSeleccionado!.Id;
+        remesa.RemolquePlaca = RemolqueSeleccionado.Placa;
+        remesa.OdometroInicioKm = _lecturas.Chuto;
+        remesa.HorometroInicioCosechadora = _lecturas.Cosechadora;
+        remesa.HorometroInicioTractor = _lecturas.Tractor;
+        remesa.HorometroInicioAlzadora = _lecturas.Alzadora;
 
         if (RemeseroSeleccionado is { } remesero)
         {
@@ -296,15 +461,9 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
             remesa.RemeseroNombre = remesero.Nombre;
         }
 
-        // Los tres servicios los presta el núcleo de la instalación; se estampan como texto
-        // para que la remesa conserve el C.O.D con el que se emitió.
-        var codigoCam = Ambito.Actual?.CodigoCam;
-        if (!string.IsNullOrWhiteSpace(codigoCam))
-        {
-            remesa.NucleoCorteCodigo = codigoCam;
-            remesa.NucleoAlzaEmpujeCodigo = codigoCam;
-            remesa.NucleoTransporteCodigo = codigoCam;
-        }
+        remesa.NucleoCorteCodigo = NucleoCorte?.CodigoCam ?? string.Empty;
+        remesa.NucleoAlzaEmpujeCodigo = NucleoAlzaEmpuje?.CodigoCam ?? string.Empty;
+        remesa.NucleoTransporteCodigo = NucleoTransporte?.CodigoCam ?? string.Empty;
 
         remesa.InicioCarga = _inicio;
 

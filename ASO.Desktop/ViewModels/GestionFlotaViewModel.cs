@@ -71,7 +71,7 @@ public sealed class GestionFlotaViewModel : PantallaViewModelBase
             estado => ActivoSeleccionado is { } a && a.Estado != estado && _sesion.Puede("Flota.CambiarEstado"));
 
         RegistrarMantenimientoCommand = new RelayCommand(RegistrarMantenimiento,
-            () => ActivoSeleccionado is not null && _sesion.Puede("Mantenimiento.Registrar"));
+            () => MostrarFichaPropia && _sesion.Puede(Permisos.Mantenimiento.Registrar));
 
         CambiarFiltroTipoCommand = new RelayCommand<string>(filtro =>
         {
@@ -103,11 +103,13 @@ public sealed class GestionFlotaViewModel : PantallaViewModelBase
 
             RecargarDetalle();
             OnPropertyChanged(nameof(HayDetalle));
+            OnPropertyChanged(nameof(MostrarFichaPropia));
             CommandManager.InvalidateRequerySuggested();
         }
     }
 
     public bool HayDetalle => ActivoSeleccionado is not null;
+    public bool MostrarFichaPropia => ActivoSeleccionado is { EsDeTerceros: false };
 
     private string _textoBusqueda = string.Empty;
     public string TextoBusqueda
@@ -120,6 +122,9 @@ public sealed class GestionFlotaViewModel : PantallaViewModelBase
 
     // --- Detalle ---
     public ObservableCollection<UsoActivoItem> HistorialUso { get; } = [];
+    public string UsoSeleccionadoTexto => ActivoSeleccionado is { Tipo: TipoActivo.Remolque }
+        ? $"{HistorialUso.Sum(u => u.Remesa?.KilometrosEstimadosRemolque ?? 0):N2} km"
+        : ActivoSeleccionado?.UsoTexto ?? "—";
     public ObservableCollection<MantenimientoRegistro> UltimosMantenimientos { get; } = [];
     public ObservableCollection<RecomendacionMantenimiento> Recomendaciones { get; } = [];
 
@@ -197,6 +202,10 @@ public sealed class GestionFlotaViewModel : PantallaViewModelBase
 
         foreach (var uso in _flota.ObtenerHistorialUso(activo))
             HistorialUso.Add(uso);
+
+        OnPropertyChanged(nameof(UsoSeleccionadoTexto));
+        if (activo.EsDeTerceros)
+            return;
 
         var mantenimientos = _mantenimiento.ObtenerPorActivo(activo.Id);
         foreach (var registro in mantenimientos.Take(5))
@@ -303,7 +312,7 @@ public sealed class GestionFlotaViewModel : PantallaViewModelBase
 
     private void RegistrarMantenimiento()
     {
-        if (ActivoSeleccionado is not { } activo)
+        if (ActivoSeleccionado is not { EsDeTerceros: false } activo)
             return;
 
         var editor = new MantenimientoEditorViewModel(new MantenimientoRegistro(),

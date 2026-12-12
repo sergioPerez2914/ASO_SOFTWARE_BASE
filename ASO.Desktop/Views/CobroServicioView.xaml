@@ -110,11 +110,11 @@
             <controls:ColumnaNumero Header="Corte" Binding="{Binding CorteTexto}" Width="10*" MinWidth="80" />
             <controls:ColumnaNumero Header="Alza y empuje" Binding="{Binding AlzaEmpujeTexto}" Width="10*" MinWidth="88" />
             <controls:ColumnaNumero Header="Transporte" Binding="{Binding TransporteTexto}" Width="10*" MinWidth="80" />
-            <controls:ColumnaNumero Header="Administración" Binding="{Binding AdministracionTexto}" Width="11*" MinWidth="92" />
-            <controls:ColumnaNumero Header="Total servicio" Binding="{Binding TotalServicioTexto}" Width="11*" MinWidth="92">
+            <controls:ColumnaNumero Header="Total servicio" Binding="{Binding TotalServicioTexto}" Width="16*" MinWidth="140">
               <controls:ColumnaNumero.ElementStyle>
                 <Style TargetType="TextBlock">
                   <Setter Property="FontWeight" Value="{StaticResource FwMedium}" />
+                  <Setter Property="ToolTip" Value="{Binding ErrorCobro}" />
                 </Style>
               </controls:ColumnaNumero.ElementStyle>
             </controls:ColumnaNumero>

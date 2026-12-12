@@ -74,7 +74,7 @@ public sealed class DetalleBoletoViewModel : CrudEditorViewModelBase
     // --- Encabezado ---
 
     public string ResumenFinca =>
-        $"{_remesa.FincaCodigoCam} · {_remesa.FincaNombre} — {_remesa.UbicacionTexto} — Placa {_remesa.VehiculoPlaca}";
+        $"{_remesa.FincaCodigoCam} · {_remesa.FincaNombre} — {_remesa.UbicacionTexto} — {_remesa.PlacasTransporteTexto}";
 
     public string LlegadaTexto =>
         _remesa.LlegadaCentral is { } llegada

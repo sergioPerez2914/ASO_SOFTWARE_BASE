@@ -62,8 +62,7 @@
       </StackPanel>
     </Grid>
 
-    <!-- Personal y vehículo -->
-    <TextBlock Text="Personal y vehículo" Style="{StaticResource SeccionStyle}" />
+    <TextBlock Text="Personal y transporte" Style="{StaticResource SeccionStyle}" />
     <Grid>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
@@ -76,18 +75,23 @@
         <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
 
-      <StackPanel Grid.Row="0" Grid.Column="0">
-        <controls:FormField Etiqueta="Operador (conduce la máquina de corte)">
+      <StackPanel Grid.Row="0" Grid.Column="0"
+                  Visibility="{Binding EsCosechaMecanizada, Converter={StaticResource BoolToVis}}">
+        <controls:FormField Etiqueta="Operador de cosechadora">
           <ComboBox Style="{StaticResource FormComboBoxStyle}"
                     ItemsSource="{Binding Operadores}" DisplayMemberPath="Nombre"
                     SelectedItem="{Binding OperadorSeleccionado}" />
         </controls:FormField>
       </StackPanel>
 
-      <StackPanel Grid.Row="0" Grid.Column="2">
-        <TextBlock Text="C.O.D del operador" Style="{StaticResource FormLabelStyle}" />
-        <TextBlock Text="{Binding OperadorNucleoCodigo}" Style="{StaticResource FormValorCalculadoStyle}"
-                   Margin="0,4,0,0" />
+      <StackPanel Grid.Row="0" Grid.Column="2"
+                  Visibility="{Binding EsCosechaMecanizada, Converter={StaticResource BoolToVis}}">
+        <controls:FormField Etiqueta="Unidad de corte (cosechadora)" Requerido="True">
+          <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Cosechadoras}"
+                    DisplayMemberPath="Etiqueta" SelectedItem="{Binding CosechadoraSeleccionada}" />
+        </controls:FormField>
+        <Button Content="Registrar cosechadora de terceros" HorizontalAlignment="Left" Margin="0,0,0,8"
+                Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AgregarCosechadoraExternaCommand}" />
       </StackPanel>
 
       <StackPanel Grid.Row="1" Grid.Column="0">
@@ -99,9 +103,21 @@
       </StackPanel>
 
       <StackPanel Grid.Row="1" Grid.Column="2">
-        <TextBlock Text="C.O.D del tractorista" Style="{StaticResource FormLabelStyle}" />
-        <TextBlock Text="{Binding TractoristaNucleoCodigo}" Style="{StaticResource FormValorCalculadoStyle}"
-                   Margin="0,4,0,0" />
+        <controls:FormField Etiqueta="Unidad de tractor" Requerido="True">
+          <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Tractores}"
+                    DisplayMemberPath="Etiqueta" SelectedItem="{Binding TractorSeleccionado}" />
+        </controls:FormField>
+        <Button Content="Registrar tractor de terceros" HorizontalAlignment="Left" Margin="0,0,0,8"
+                Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AgregarTractorExternoCommand}" />
+        <CheckBox Content="Usar alzadora" IsChecked="{Binding UsaAlzadora}" Margin="0,0,0,8" Cursor="Hand" />
+        <StackPanel Visibility="{Binding UsaAlzadora, Converter={StaticResource BoolToVis}}">
+          <controls:FormField Etiqueta="Alzadora" Requerido="True">
+            <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Alzadoras}"
+                      DisplayMemberPath="Etiqueta" SelectedItem="{Binding AlzadoraSeleccionada}" />
+          </controls:FormField>
+          <Button Content="Registrar alzadora de terceros" HorizontalAlignment="Left" Margin="0,0,0,8"
+                  Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AgregarAlzadoraExternaCommand}" />
+        </StackPanel>
       </StackPanel>
 
       <StackPanel Grid.Row="2" Grid.Column="0">
@@ -113,16 +129,20 @@
       </StackPanel>
 
       <StackPanel Grid.Row="2" Grid.Column="2">
-        <controls:FormField Etiqueta="Placa de la unidad" Requerido="True">
+        <controls:FormField Etiqueta="Chuto" Requerido="True">
           <ComboBox Style="{StaticResource FormComboBoxStyle}"
                     ItemsSource="{Binding Vehiculos}" DisplayMemberPath="Etiqueta"
                     SelectedItem="{Binding VehiculoSeleccionado}" />
         </controls:FormField>
-        <controls:FormField Etiqueta="Odómetro inicial (km)"
-                            Visibility="{Binding EsEdicion, Converter={StaticResource BoolToVis}}">
-          <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   Text="{Binding OdometroTexto, UpdateSourceTrigger=PropertyChanged}" />
+        <Button Content="Registrar chuto de terceros" HorizontalAlignment="Left" Margin="0,0,0,8"
+                Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AgregarChutoExternoCommand}" />
+        <controls:FormField Etiqueta="Remolque" Requerido="True">
+          <ComboBox Style="{StaticResource FormComboBoxStyle}"
+                    ItemsSource="{Binding Remolques}" DisplayMemberPath="Etiqueta"
+                    SelectedItem="{Binding RemolqueSeleccionado}" />
         </controls:FormField>
+        <Button Content="Registrar remolque de terceros" HorizontalAlignment="Left" Margin="0,0,0,8"
+                Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AgregarRemolqueExternoCommand}" />
       </StackPanel>
     </Grid>
 
@@ -134,16 +154,28 @@
                 SelectedItem="{Binding RemeseroSeleccionado}" />
     </StackPanel>
 
-    <!-- Núcleo: no se elige, es el de la instalación -->
-    <TextBlock Text="Núcleo (determina el pago)" Style="{StaticResource SeccionStyle}" />
-    <StackPanel>
-      <TextBlock Text="Corte, alza y empuje, y transporte" Style="{StaticResource FormLabelStyle}" />
-      <TextBlock Style="{StaticResource FormValorCalculadoStyle}">
-        <Run Text="{Binding NucleoCodigo, Mode=OneWay}" />
-        <Run Text=" · " />
-        <Run Text="{Binding NucleoNombre, Mode=OneWay}" />
-      </TextBlock>
-    </StackPanel>
+    <TextBlock Text="Núcleos por servicio" Style="{StaticResource SeccionStyle}" />
+    <TextBlock Text="Elige el prestador de cada servicio antes de guardar la remesa."
+               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8" />
+    <WrapPanel>
+      <controls:FormField Etiqueta="Corte" Width="250" Margin="0,0,12,0">
+        <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Nucleos}"
+                  IsSynchronizedWithCurrentItem="False"
+                  DisplayMemberPath="Etiqueta" SelectedItem="{Binding NucleoCorte}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Alza y empuje" Width="250" Margin="0,0,12,0">
+        <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Nucleos}"
+                  IsSynchronizedWithCurrentItem="False"
+                  DisplayMemberPath="Etiqueta" SelectedItem="{Binding NucleoAlzaEmpuje}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Transporte" Width="250">
+        <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Nucleos}"
+                  IsSynchronizedWithCurrentItem="False"
+                  DisplayMemberPath="Etiqueta" SelectedItem="{Binding NucleoTransporte}" />
+      </controls:FormField>
+    </WrapPanel>
+    <Button Content="Registrar núcleo colaborador" HorizontalAlignment="Left"
+            Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AgregarNucleoCommand}" />
 
     <controls:FormField Etiqueta="Inicio de carga (fecha y hora)" Requerido="True" Margin="0,12,0,0">
       <WrapPanel>

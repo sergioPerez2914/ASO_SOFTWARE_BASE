@@ -140,7 +140,7 @@
             <controls:ColumnaTexto Header="Finca" Binding="{Binding FincaNombre}" Width="22*" MinWidth="130" />
             <controls:ColumnaTexto Header="Boleto" Binding="{Binding BoletoTexto}" Width="11*" MinWidth="82" />
             <controls:ColumnaNumero Header="Neto (t)" Binding="{Binding ToneladasTexto}" Width="11*" MinWidth="76" />
-            <controls:ColumnaNumero Header="Recorrido" Binding="{Binding KilometrosTexto}" Width="9*" MinWidth="78" />
+            <controls:ColumnaNumero Header="Km de cobro" Binding="{Binding KilometrosTexto}" Width="9*" MinWidth="90" />
             <controls:ColumnaNumero Header="Según tarifario" Binding="{Binding CobroEstimadoTexto}" Width="13*" MinWidth="96" />
             <controls:ColumnaTexto Header="Pendiente de completar" Binding="{Binding Bloqueo}" Width="16*" MinWidth="140" />
             <controls:ColumnaNumero Header="Según boleto" Binding="{Binding DeclaradoTexto}" Width="13*" MinWidth="96" />

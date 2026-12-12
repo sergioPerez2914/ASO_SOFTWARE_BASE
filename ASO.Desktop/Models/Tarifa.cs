@@ -22,7 +22,7 @@ public enum UnidadTarifa
     Viaje,
 
     /// <summary>
-    /// Distancia entre las lecturas inicial y final del odómetro de una remesa.
+    /// Distancia facturable del transporte de una remesa.
     /// </summary>
     Kilometro
 }

@@ -13,10 +13,7 @@ using ASO.Desktop.Services;
 namespace ASO.Desktop.ViewModels;
 
 /// <summary>
-/// Una fila del reporte: lo que una remesa con boleto cobra por el servicio. Los descuentos del
-/// boleto son tarifas por tonelada, así que cada monto es tarifa × caña neta — el mismo cálculo
-/// que muestra la ficha del boleto (<see cref="ConceptoBoleto"/>), para que las dos pantallas
-/// nunca den cifras distintas.
+/// Importes facturados o estimados para una remesa con boleto.
 /// </summary>
 public sealed record FilaCobroServicio(
     int RemesaId,
@@ -28,38 +25,47 @@ public sealed record FilaCobroServicio(
     decimal Corte,
     decimal AlzaEmpuje,
     decimal Transporte,
-    decimal Administracion)
+    ServiciosPropios? Servicios = null,
+    string? ErrorCobro = null)
 {
-    public decimal TotalServicio => Corte + AlzaEmpuje + Transporte + Administracion;
+    public decimal TotalServicio => Corte + AlzaEmpuje + Transporte;
 
     public string FechaTexto => Fecha.ToString("dd/MM/yyyy");
-    public string ToneladasTexto => $"{Toneladas:N2}";
-    public string CorteTexto => $"{Corte:N2}";
-    public string AlzaEmpujeTexto => $"{AlzaEmpuje:N2}";
-    public string TransporteTexto => $"{Transporte:N2}";
-    public string AdministracionTexto => $"{Administracion:N2}";
-    public string TotalServicioTexto => $"{TotalServicio:N2}";
+    public string ToneladasTexto => $"{Toneladas:N3}";
+    public string CorteTexto => TextoMonto(Corte, ServiciosPropios.Corte);
+    public string AlzaEmpujeTexto => TextoMonto(AlzaEmpuje, ServiciosPropios.AlzaEmpuje);
+    public string TransporteTexto => TextoMonto(Transporte, ServiciosPropios.Transporte);
+    public string TotalServicioTexto => Servicios switch
+    {
+        null => "Pendiente de revisión",
+        ServiciosPropios.Ninguno => CobroRemesa.SinServicios,
+        _ => ErrorCobro is null ? $"{TotalServicio:N2}" : "Pendiente de datos"
+    };
+
+    private string TextoMonto(decimal monto, ServiciosPropios servicio) =>
+        ErrorCobro is null && Servicios?.HasFlag(servicio) == true ? $"{monto:N2}" : "—";
 }
 
 /// <summary>
-/// Reportes · Cobro por Servicio: cuánto se le cobra al central por cada remesa cerrada, según
-/// los descuentos que declara su boleto (tarifa × caña neta, ver <see cref="FilaCobroServicio"/>).
-///
-/// Es de solo lectura y no escribe nada: la cifra que aquí se cuadra contra el papel del central
-/// es la que después se llevará a Cuentas por Cobrar, así que este reporte es el banco de pruebas
-/// de ese monto antes de que mueva dinero.
+/// Reportes · Cobro por Servicio: usa la factura emitida o el estimado por servicios propios.
 /// </summary>
 public sealed class CobroServicioViewModel : PantallaViewModelBase
 {
     private const string TodasLasFincas = "Todas las fincas";
 
     private readonly IRemesaDataSource _remesas;
+    private readonly TarifaService _tarifas;
+    private readonly NucleoColaboradorService _colaboradores;
+    private readonly IFacturaClienteDataSource _facturas;
     private List<(DateTime Fecha, string FincaNombre)> _recibidasSinBoleto = [];
 
     public CobroServicioViewModel(Modulo modulo, Submodulo submodulo)
         : base(modulo, submodulo)
     {
         _remesas = DataSourceFactory.CrearRemesas();
+        _tarifas = new TarifaService(DataSourceFactory.CrearTarifas(), SesionActual.Instancia);
+        _colaboradores = new NucleoColaboradorService(DataSourceFactory.CrearNucleosColaboradores(), SesionActual.Instancia);
+        _facturas = DataSourceFactory.CrearFacturasCliente();
         _dialogos = new ServicioDialogo();
 
         Filas = [];
@@ -193,14 +199,17 @@ public sealed class CobroServicioViewModel : PantallaViewModelBase
         if (FilaSeleccionada is not { } fila)
             return;
 
-        if (_remesas.GetById(fila.RemesaId) is not { Boleto: not null } remesa)
+        if (_remesas.GetById(fila.RemesaId) is not { TieneBoleto: true } remesa)
         {
             _dialogos.Informar("Boleto del central",
                 $"La remesa Nº {fila.RemesaId} todavía no tiene boleto cargado.");
             return;
         }
 
-        _dialogos.MostrarEditor(new DetalleBoletoViewModel(remesa));
+        if (remesa.VersionPesaje.HasValue)
+            _dialogos.MostrarEditor(new DetalleBoletosPesajeViewModel(remesa, _remesas, SesionActual.Instancia, _dialogos));
+        else
+            _dialogos.MostrarEditor(new DetalleBoletoViewModel(remesa));
     }
 
     private void Cargar()
@@ -210,24 +219,13 @@ public sealed class CobroServicioViewModel : PantallaViewModelBase
         var recibidas = _remesas.GetAll()
             .Where(r => r.Estado == EstadoRemesa.Recibida)
             .ToList();
+        var facturas = _facturas.GetAll().ToDictionary(f => f.Id);
 
         foreach (var r in recibidas.Where(r => r.TieneBoleto)
                      .OrderByDescending(r => r.LlegadaCentral ?? r.FechaCreacion))
         {
-            var boleto = r.Boleto!;
-            var neto = r.PesoNetoT ?? 0m;
-
-            Filas.Add(new FilaCobroServicio(
-                r.Id,
-                boleto.NumeroTexto,
-                r.LlegadaCentral ?? r.FechaCreacion,
-                r.FincaNombre,
-                r.VehiculoPlaca,
-                neto,
-                boleto.DescuentoCorte * neto,
-                boleto.DescuentoAlzaEmpuje * neto,
-                boleto.DescuentoTransporte * neto,
-                boleto.DescuentoAdministracion * neto));
+            var factura = r.FacturaClienteId is { } id ? facturas.GetValueOrDefault(id) : null;
+            Filas.Add(CrearFila(r, factura));
         }
 
         // Recibidas sin boleto: dinero del servicio que todavía no se puede cobrar porque falta
@@ -238,6 +236,47 @@ public sealed class CobroServicioViewModel : PantallaViewModelBase
 
         RecargarFincas(recibidas.Select(r => r.FincaNombre));
         ActualizarIndicadores();
+    }
+
+    private FilaCobroServicio CrearFila(Remesa remesa, FacturaCliente? factura)
+    {
+        var fecha = remesa.LlegadaCentral ?? remesa.FechaCreacion;
+        var neto = remesa.PesoNetoT ?? 0m;
+        var fila = new FilaCobroServicio(remesa.Id, remesa.ReferenciaBoleto, fecha, remesa.FincaNombre,
+            remesa.VehiculoPlaca, neto, 0m, 0m, 0m);
+        if (factura is not null)
+        {
+            var lineas = factura.Lineas.Where(l => l.RemesaId == remesa.Id).ToArray();
+            var hechos = CobroRemesa.Prestadores(remesa)
+                .Where(p => lineas.Any(l => l.Servicio == p.Servicio))
+                .Aggregate(ServiciosPropios.Ninguno, (s, p) => s | p.Indicador);
+            return fila with
+            {
+                Servicios = hechos,
+                Corte = lineas.Where(l => l.Servicio == ServicioZafra.Corte).Sum(l => l.Monto),
+                AlzaEmpuje = lineas.Where(l => l.Servicio == ServicioZafra.AlzaEmpuje).Sum(l => l.Monto),
+                Transporte = lineas.Where(l => l.Servicio == ServicioZafra.Transporte).Sum(l => l.Monto)
+            };
+        }
+
+        var servicios = _colaboradores.ResolverServiciosPropios(remesa);
+        if (servicios is null)
+            return fila with { ErrorCobro = CobroRemesa.RequiereRevision };
+        fila = fila with { Servicios = servicios };
+        try
+        {
+            var cobros = _tarifas.CalcularCobroPorServicio(remesa, neto, CobroRemesa.FechaTarifa(remesa), servicios.Value);
+            return fila with
+            {
+                Corte = cobros.Where(c => c.Servicio == ServicioZafra.Corte).Sum(c => c.Monto),
+                AlzaEmpuje = cobros.Where(c => c.Servicio == ServicioZafra.AlzaEmpuje).Sum(c => c.Monto),
+                Transporte = cobros.Where(c => c.Servicio == ServicioZafra.Transporte).Sum(c => c.Monto)
+            };
+        }
+        catch (InvalidOperationException ex)
+        {
+            return fila with { ErrorCobro = ex.Message };
+        }
     }
 
     /// <summary>
@@ -287,7 +326,7 @@ public sealed class CobroServicioViewModel : PantallaViewModelBase
         var visibles = FilasView.Cast<FilaCobroServicio>().ToList();
 
         TotalServicioTexto = $"{visibles.Sum(f => f.TotalServicio):N2}";
-        ToneladasTexto = $"{visibles.Sum(f => f.Toneladas):N2}";
+        ToneladasTexto = $"{visibles.Sum(f => f.Toneladas):N3}";
         RemesasTexto = visibles.Count.ToString();
         SinBoletoTexto = _recibidasSinBoleto.Count(r => EnFiltros(r.Fecha, r.FincaNombre)).ToString();
     }

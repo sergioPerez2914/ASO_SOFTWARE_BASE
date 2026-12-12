@@ -28,7 +28,7 @@ public sealed class MantenimientoEditorViewModel : CrudEditorViewModelBase<Mante
         _original = original;
         _remesas = remesas;
 
-        Activos = activos;
+        Activos = [.. activos.Where(a => !a.EsDeTerceros)];
         _fecha = DateTime.Today;
         _hora = DateTime.Now.ToString(FormatoHora, CultureInfo.InvariantCulture);
 
@@ -39,7 +39,7 @@ public sealed class MantenimientoEditorViewModel : CrudEditorViewModelBase<Mante
         }
 
         if (preseleccionado is not null)
-            ActivoSeleccionado = activos.FirstOrDefault(a => a.Id == preseleccionado.Id);
+            ActivoSeleccionado = Activos.FirstOrDefault(a => a.Id == preseleccionado.Id);
     }
 
     public override string Titulo => "Registrar mantenimiento";
@@ -61,12 +61,14 @@ public sealed class MantenimientoEditorViewModel : CrudEditorViewModelBase<Mante
             if (!SetProperty(ref _activoSeleccionado, value)) return;
 
             OnPropertyChanged(nameof(EtiquetaLectura));
+            OnPropertyChanged(nameof(MostrarLectura));
             RecargarRemesasVinculables();
         }
     }
 
     public string EtiquetaLectura => ActivoSeleccionado is { EsTransporte: true }
         ? "Odómetro (km)" : "Horómetro (h)";
+    public bool MostrarLectura => ActivoSeleccionado is { TieneInstrumento: true };
 
     private TipoMantenimiento _tipoSeleccionado = TipoMantenimiento.Correctivo;
     public TipoMantenimiento TipoSeleccionado
@@ -111,8 +113,12 @@ public sealed class MantenimientoEditorViewModel : CrudEditorViewModelBase<Mante
     {
         var remesas = _remesas.GetAll().AsEnumerable();
 
-        if (ActivoSeleccionado is { EsTransporte: true } transporte)
-            remesas = remesas.Where(r => r.VehiculoId == transporte.Id);
+        remesas = ActivoSeleccionado switch
+        {
+            { Tipo: TipoActivo.Remolque } remolque => remesas.Where(r => r.RemolqueId == remolque.Id),
+            { Tipo: TipoActivo.Chuto } chuto => remesas.Where(r => r.VehiculoId == chuto.Id),
+            _ => remesas
+        };
 
         RemesasVinculables =
         [
@@ -142,7 +148,8 @@ public sealed class MantenimientoEditorViewModel : CrudEditorViewModelBase<Mante
             return false;
         }
 
-        if (!EsNumeroOpcional(LecturaTexto) || !EsNumeroOpcional(CostoRepuestosTexto) || !EsNumeroOpcional(CostoManoObraTexto))
+        if ((MostrarLectura && !EsNumeroOpcional(LecturaTexto)) ||
+            !EsNumeroOpcional(CostoRepuestosTexto) || !EsNumeroOpcional(CostoManoObraTexto))
         {
             error = "La lectura y los costos deben ser números.";
             return false;
@@ -171,7 +178,7 @@ public sealed class MantenimientoEditorViewModel : CrudEditorViewModelBase<Mante
             Fecha = Fecha!.Value.Date + hora,
             Tipo = TipoSeleccionado,
             Descripcion = Descripcion.Trim(),
-            LecturaUso = ParseOpcional(LecturaTexto),
+            LecturaUso = MostrarLectura ? ParseOpcional(LecturaTexto) : null,
             RepuestosUsados = RepuestosUsados.Trim(),
             CostoRepuestos = ParseOpcional(CostoRepuestosTexto),
             CostoManoObra = ParseOpcional(CostoManoObraTexto),

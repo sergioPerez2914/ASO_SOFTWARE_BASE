@@ -9,6 +9,12 @@ namespace ASO.Desktop.Services;
 public interface IRemesaDataSource : ICrudDataSource<Remesa, int>
 {
     IEnumerable<Remesa> ObtenerPorVehiculo(int activoId);
-    void GuardarOperacion(Remesa original, Remesa actualizada, decimal? odometro = null, EventoOperacion? evento = null);
+    IEnumerable<Remesa> ObtenerPorMaquina(int activoId);
+    IEnumerable<Remesa> ObtenerRecorridosPorRemolque(int remolqueId);
+    IReadOnlyList<BoletoPesaje> ObtenerBoletosPesaje(int remesaId);
+    byte[]? ObtenerFotoBoleto(int remesaId, UnidadBoletoPesaje unidad);
+    void GuardarFotoBoleto(int remesaId, UnidadBoletoPesaje unidad, byte[] contenido);
+    void GuardarOperacion(Remesa original, Remesa actualizada, decimal? odometro = null,
+        EventoOperacion? evento = null, BoletoPesaje? boletoPesaje = null);
     bool LiberarFactura(int remesaId, int facturaId);
 }

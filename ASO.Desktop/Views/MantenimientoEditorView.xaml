@@ -48,7 +48,8 @@
       </StackPanel>
 
       <StackPanel Grid.Row="1" Grid.Column="2">
-        <controls:FormField Etiqueta="{Binding EtiquetaLectura}">
+        <controls:FormField Etiqueta="{Binding EtiquetaLectura}"
+                            Visibility="{Binding MostrarLectura, Converter={StaticResource BoolToVis}}">
           <TextBox Style="{StaticResource FormTextBoxStyle}"
                    Text="{Binding LecturaTexto, UpdateSourceTrigger=PropertyChanged}"
                    ToolTip="Lectura del instrumento al momento del trabajo (opcional)" />
