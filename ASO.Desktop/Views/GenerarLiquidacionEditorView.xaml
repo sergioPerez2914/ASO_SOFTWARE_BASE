@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="ASO.Desktop.Views.GenerarLiquidacionEditorView"
+<UserControl x:Class="ASO.Desktop.Views.GenerarLiquidacionEditorView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -14,7 +14,7 @@
                    Style="{StaticResource RangeToggleStyle}"
                    IsChecked="{Binding EsNucleo, Mode=OneWay}"
                    Command="{Binding CambiarSujetoCommand}" CommandParameter="Nucleo" />
-      <RadioButton Content="Empleado (horas)" GroupName="SujetoLiquidacion"
+      <RadioButton Content="Empleado" GroupName="SujetoLiquidacion"
                    Style="{StaticResource RangeToggleStyle}"
                    IsChecked="{Binding EsEmpleado, Mode=OneWay}"
                    Command="{Binding CambiarSujetoCommand}" CommandParameter="Empleado" />
@@ -35,9 +35,16 @@
                   DisplayMemberPath="Nombre"
                   SelectedItem="{Binding EmpleadoSeleccionado}" />
       </controls:FormField>
+      <TextBlock Text="{Binding EmpleadoSeleccionado.NominaTexto}" Margin="0,6,0,0" />
     </StackPanel>
 
-    <Grid>
+    <controls:FormField Etiqueta="Fecha del período" Visibility="{Binding EsRegular, Converter={StaticResource BoolToVis}}">
+      <StackPanel>
+        <DatePicker Style="{StaticResource FormDatePickerStyle}" SelectedDate="{Binding FechaPeriodo}" />
+        <TextBlock Text="{Binding PeriodoTexto}" Margin="0,6,0,0" />
+      </StackPanel>
+    </controls:FormField>
+    <Grid Visibility="{Binding UsarRango, Converter={StaticResource BoolToVis}}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="12" />

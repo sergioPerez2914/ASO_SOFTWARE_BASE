@@ -24,7 +24,7 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
     private readonly SolicitudesDeCambio _solicitudes;
     private readonly ISesionActual _sesionActual;
     private readonly IFincaDataSource _fincas;
-    private readonly IPersonalCampoDataSource _personal;
+    private readonly IEmpleadoDataSource _personal;
     private readonly IActivoFlotaDataSource _vehiculos;
     private readonly IRemesaDataSource _remesas;
     private readonly FlotaService _flota;
@@ -51,11 +51,11 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
         _sesionActual = sesion;
         _solicitudes = new SolicitudesDeCambio(sesion, dialogos);
         _fincas = DataSourceFactory.CrearFincas();
-        _personal = DataSourceFactory.CrearPersonalCampo();
+        _personal = DataSourceFactory.CrearEmpleados();
         _vehiculos = DataSourceFactory.CrearActivosFlota();
         _remesas = remesas;
         _colaboradores = new NucleoColaboradorService(DataSourceFactory.CrearNucleosColaboradores(), sesion);
-        _servicio = new RemesaService(remesas, DataSourceFactory.CrearEventosOperacion(), _vehiculos, sesion, _colaboradores);
+        _servicio = new RemesaService(remesas, DataSourceFactory.CrearEventosOperacion(), _vehiculos, sesion, _colaboradores, _personal);
         _flota = new FlotaService(_vehiculos, remesas, DataSourceFactory.CrearMantenimientos(), null, sesion);
         _tarifas = new TarifaService(DataSourceFactory.CrearTarifas(), sesion);
 
@@ -104,10 +104,12 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
            || Contiene(item.FincaCodigoCam, texto)
            || Contiene(item.FincaNombre, texto)
            || Contiene(item.VehiculoPlaca, texto)
-           || Contiene(item.RemolquePlaca ?? string.Empty, texto)
+           || Contiene(item.PlacasRemolques, texto)
            || Contiene(item.OrdenCosecha, texto)
            || Contiene(item.OperadorNombre, texto)
            || Contiene(item.TractoristaNombre, texto)
+           || Contiene(item.OperadorAlzadoraNombre, texto)
+           || Contiene(item.SupervisorNombre, texto)
            || Contiene(item.ChoferNombre, texto)
            || Contiene(item.RemeseroNombre, texto);
 
@@ -122,7 +124,7 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
     };
 
     protected override CrudEditorViewModelBase<Remesa> CrearEditor(Remesa item)
-        => new RemesaEditorViewModel(item, _fincas, _personal, _vehiculos, _flota, _colaboradores, _dialogos, _solicitudes, _servicio);
+        => new RemesaEditorViewModel(item, _fincas, _personal, _vehiculos, _colaboradores, _dialogos, _servicio);
 
     protected override void Agregar()
     {
@@ -214,14 +216,22 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
 
         if (remesa.UsaBoletosPorUnidad)
         {
-            if (remesa.VersionPesaje is null)
+            try
             {
-                var primera = MostrarPesaje(remesa, UnidadBoletoPesaje.Chuto);
-                if (primera is null)
-                    return;
-                remesa = primera;
+                while (remesa.Estado == EstadoRemesa.Confirmada)
+                {
+                    var pendientes = _servicio.ObtenerPesajesPendientes(remesa);
+                    if (pendientes.Count == 0)
+                        throw new InvalidOperationException("Ya se registraron los boletos. Actualice la remesa para consultar su recepción.");
+                    if (MostrarPesaje(remesa, pendientes) is not { } guardada)
+                        return;
+                    remesa = guardada;
+                }
             }
-            MostrarPesaje(remesa, UnidadBoletoPesaje.Remolque);
+            catch (InvalidOperationException ex)
+            {
+                _dialogos.Informar("Boletos de pesaje", ex.Message);
+            }
             return;
         }
 
@@ -239,12 +249,12 @@ public sealed class RegistroOperacionViewModel : PantallaCrudViewModel<Remesa, i
         }
     }
 
-    private Remesa? MostrarPesaje(Remesa remesa, UnidadBoletoPesaje unidad)
+    private Remesa? MostrarPesaje(Remesa remesa, IReadOnlyList<UnidadPesaje> pendientes)
     {
         BoletoPesajeEditorViewModel editor;
         try
         {
-            editor = new BoletoPesajeEditorViewModel(remesa, unidad, _servicio, _dialogos);
+            editor = new BoletoPesajeEditorViewModel(remesa, pendientes, _servicio, _dialogos);
         }
         catch (InvalidOperationException ex)
         {

@@ -90,7 +90,7 @@ public sealed class BoletoCentralEditorViewModel : CrudEditorViewModelBase
         : string.Empty;
 
     public bool RequiereFinCarga => _lecturasFinales.TieneHorometros;
-    public LecturasRemesa Lecturas => _lecturasFinales.Lecturas;
+    public LecturasRecepcion Lecturas => _lecturasFinales.Recepcion;
 
     internal void CompararConOdometros(decimal? inicial, decimal? final)
     {
@@ -274,7 +274,7 @@ public sealed class BoletoCentralEditorViewModel : CrudEditorViewModelBase
         var remesaConRecorrido = _remesa.Clonar();
         var inicio = _remesa.OdometroInicioKm ?? _odometroInicialPropuesto;
         if (inicio is { } odometroInicial && _odometroFinalPropuesto is { } llegada &&
-            OdometroRemesa.ErrorRecorrido(odometroInicial, llegada) is null)
+            LecturaInstrumento.ErrorFinal(odometroInicial, llegada, odometro: true, _remesa.VehiculoTexto) is null)
         {
             remesaConRecorrido.OdometroInicioKm = inicio;
             remesaConRecorrido.OdometroLlegadaKm = llegada;

@@ -69,7 +69,7 @@
             <controls:ColumnaTexto Header="Servicio" Binding="{Binding ServicioTexto}" Width="12*" MinWidth="90" />
             <controls:ColumnaTexto Header="Ámbito" Binding="{Binding AmbitoTexto}" Width="14*" MinWidth="100" />
             <controls:ColumnaTexto Header="Unidad" Binding="{Binding UnidadTexto}" Width="9*" MinWidth="72" />
-            <controls:ColumnaNumero Header="Monto" Width="11*" MinWidth="84"
+            <controls:ColumnaNumero Header="Monto (USD)" Width="11*" MinWidth="100"
                                     Binding="{Binding MontoPorUnidad, StringFormat={}{0:N2}}" />
             <controls:ColumnaTexto Header="Vigencia" Binding="{Binding VigenciaTexto}" Width="16*" MinWidth="110" />
             <DataGridTemplateColumn Header="Estado" Width="92">

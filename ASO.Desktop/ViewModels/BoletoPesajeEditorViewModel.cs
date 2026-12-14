@@ -7,34 +7,38 @@ namespace ASO.Desktop.ViewModels;
 public sealed class BoletoPesajeEditorViewModel : CrudEditorViewModelBase
 {
     private readonly Remesa _remesa;
-    private readonly UnidadBoletoPesaje _unidad;
+    private readonly UnidadPesaje _unidad;
     private readonly RemesaService _servicio;
     private readonly IServicioDialogo _dialogos;
     private readonly LecturasRemesaEditorViewModel? _lecturasFinales;
 
-    public BoletoPesajeEditorViewModel(Remesa remesa, UnidadBoletoPesaje unidad,
+    public BoletoPesajeEditorViewModel(Remesa remesa, IReadOnlyList<UnidadPesaje> pendientes,
         RemesaService servicio, IServicioDialogo dialogos)
     {
         _remesa = remesa;
-        _unidad = unidad;
+        _unidad = pendientes[0];
         _servicio = servicio;
         _dialogos = dialogos;
         OrdenCosecha = remesa.OrdenCosecha;
         NumeroCarga = remesa.NumeroCarga;
         Distancia = remesa.DistanciaBoletoKm?.ToString("0.##") ?? string.Empty;
-        (Placa, Motorista) = servicio.ObtenerIdentificacionPesaje(remesa, unidad);
+        (Placa, Motorista) = servicio.ObtenerIdentificacionPesaje(remesa, _unidad);
+        PendientesTexto = pendientes.Count > 1
+            ? "Boletos pendientes: " + string.Join(", ", pendientes.Select(u => RemesaService.PlacaDePesaje(remesa, u)))
+            : "Último boleto de la remesa.";
         FinCarga = new FechaHoraPesaje(remesa.FinCarga == default ? null : remesa.FinCarga);
-        if (EsRemolque)
+        if (pendientes.Count == 1)
             _lecturasFinales = new LecturasRemesaEditorViewModel(remesa, servicio.ServiciosParaRecepcion(remesa),
                 servicio, finales: true);
     }
 
-    public bool EsChuto => _unidad == UnidadBoletoPesaje.Chuto;
-    public bool EsRemolque => !EsChuto;
+    public bool DatosComunesBloqueados => _remesa.VersionPesaje.HasValue;
+    public bool EsUltimoBoleto => _lecturasFinales is not null;
+    public string PendientesTexto { get; }
     public bool RequiereFinCarga => _lecturasFinales?.TieneHorometros == true;
-    public override string Titulo => EsChuto ? "Boleto de pesaje del chuto" : "Boleto de pesaje del remolque";
+    public override string Titulo => $"{_unidad.Titulo} · {Placa}";
     public override double AnchoEditor => Ancho.Amplio;
-    public override string TextoAccion => EsChuto ? "Guardar boleto del chuto" : "Recibir remesa";
+    public override string TextoAccion => EsUltimoBoleto ? "Recibir remesa" : "Guardar boleto";
     public string Finca => _remesa.FincaIdentificacionTexto;
     public string OrdenCosecha { get; set; }
     public string NumeroCarga { get; set; }
@@ -80,14 +84,14 @@ public sealed class BoletoPesajeEditorViewModel : CrudEditorViewModelBase
             error = "Ingrese el bruto y la tara en toneladas con hasta tres decimales, sin separadores de miles.";
             return false;
         }
-        if (!OdometroRemesa.TryLeer(Distancia, out var distancia))
+        if (!LecturaInstrumento.IntentarLeer(Distancia, out var distancia))
         {
             error = "Indique la distancia impresa en kilómetros.";
             return false;
         }
 
         DateTime? fin = null;
-        if (EsRemolque && (RequiereFinCarga || !FinCarga.Vacia))
+        if (EsUltimoBoleto && (RequiereFinCarga || !FinCarga.Vacia))
         {
             if (!FinCarga.TryLeer(out var fechaFin))
             {
@@ -103,7 +107,8 @@ public sealed class BoletoPesajeEditorViewModel : CrudEditorViewModelBase
 
         var boleto = new BoletoPesaje
         {
-            Unidad = _unidad, NumeroEntrada = NumeroEntrada.Trim(), Entrada = entrada, Salida = salida,
+            Unidad = _unidad.Tipo, Posicion = _unidad.Posicion, NumeroEntrada = NumeroEntrada.Trim(),
+            Entrada = entrada, Salida = salida,
             Vehiculo = Vehiculo.Trim(), Placa = Placa,
             Transportadora = Transportadora.Trim(), OperadorBascula = OperadorBascula.Trim(),
             BrutoKg = bruto, TaraKg = tara, Observaciones = Observaciones.Trim()
@@ -114,7 +119,7 @@ public sealed class BoletoPesajeEditorViewModel : CrudEditorViewModelBase
                 return false;
 
             Guardada = _servicio.RegistrarPesaje(_remesa, new DatosComunesPesaje(OrdenCosecha, NumeroCarga, distancia),
-                boleto, fin, _lecturasFinales?.Lecturas ?? default);
+                boleto, fin, _lecturasFinales?.Recepcion ?? default);
             error = null;
             return true;
         }

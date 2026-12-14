@@ -3,9 +3,8 @@ using System;
 namespace ASO.Desktop.Models;
 
 /// <summary>
-/// Estados del documento. <c>Borrador</c> es la ventana de corrección; al confirmar se
-/// descuenta el stock de combustible, se actualiza la lectura del activo y el vale queda
-/// inmutable.
+/// El borrador admite cambios. Confirmar registra el despacho o la compra y actualiza la
+/// lectura del activo.
 /// </summary>
 public enum EstadoVale
 {
@@ -15,8 +14,8 @@ public enum EstadoVale
 }
 
 /// <summary>
-/// Vale de combustible: documento de movimiento que despacha litros de un stock de combustible a
-/// un activo y registra la lectura de su instrumento (horómetro en máquinas, odómetro en
+/// Vale de combustible: documenta un despacho interno o repostaje en ruta y la lectura
+/// del instrumento del activo (horómetro en máquinas, odómetro en
 /// transporte). Sigue el mismo patrón que la remesa: máquina de estados, inmutabilidad tras
 /// confirmar, efectos en una sola operación, auditoría.
 ///
@@ -37,6 +36,23 @@ public class ValeCombustible : IEntidad<int>, IDeOrganizacion
     // --- Origen (snapshots: el documento debe leerse igual aunque el catálogo cambie) ---
     public int StockCombustibleId { get; set; }
     public string StockCombustibleNombre { get; set; } = string.Empty;
+    public bool EsCompraEnRuta { get; set; }
+    public string EstacionServicio { get; set; } = string.Empty;
+    public string ComprobanteCompra { get; set; } = string.Empty;
+    public decimal? PrecioLitroUsd { get; set; }
+    public string OrigenTexto => EsCompraEnRuta ? $"Compra en ruta · {EstacionServicio}" : StockCombustibleNombre;
+    public decimal? TotalCompraUsd => EsCompraEnRuta ? CalcularTotalCompraUsd(Litros, PrecioLitroUsd) : null;
+
+    public static decimal? CalcularTotalCompraUsd(decimal litros, decimal? precio)
+    {
+        const decimal limiteImporte = 10_000_000_000_000_000m;
+        if (litros is < 0.01m or >= limiteImporte || precio is not { } unitario ||
+            unitario is <= 0 or >= 100_000_000_000_000m || unitario != decimal.Round(unitario, 4) ||
+            unitario >= limiteImporte / litros)
+            return null;
+        var total = Dinero.Redondear(litros * unitario);
+        return total is > 0 and < limiteImporte ? total : null;
+    }
 
     // --- Destino ---
     public int ActivoId { get; set; }

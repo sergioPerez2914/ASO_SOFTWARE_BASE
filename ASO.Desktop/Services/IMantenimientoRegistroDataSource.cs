@@ -7,4 +7,7 @@ namespace ASO.Desktop.Services;
 public interface IMantenimientoRegistroDataSource : ICrudDataSource<MantenimientoRegistro, int>
 {
     IEnumerable<MantenimientoRegistro> GetByActivo(int activoId);
+    IEnumerable<MantenimientoRegistro> ObtenerExtras(int empleadoId, DateTime hasta);
+    MantenimientoRegistro RegistrarTrabajo(MantenimientoRegistro registro, FacturaProveedor? factura, int? existenteId,
+        IReadOnlyList<SalidaInventario> salidas, MovimientoBanco? pago, EventoOperacion? evento, bool usaOdometro);
 }

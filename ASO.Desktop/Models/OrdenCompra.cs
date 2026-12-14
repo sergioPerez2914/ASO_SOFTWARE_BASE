@@ -36,6 +36,10 @@ public class OrdenCompra : IEntidad<int>, IDeOrganizacion
     /// <summary>Nucleo (organizacion) duenno de la fila; lo estampa AsoDbContext.SaveChanges.</summary>
     public int OrganizacionId { get; set; }
 
+    public Moneda? MonedaImporte { get; set; }
+    public decimal? TasaBcvReferencia { get; set; }
+    public DateOnly? FechaBcvReferencia { get; set; }
+
     public int Id { get; set; }
 
     public DateTime Fecha { get; set; }
@@ -86,9 +90,9 @@ public class OrdenCompra : IEntidad<int>, IDeOrganizacion
     /// </summary>
     public decimal MontoTotal => Lineas.Sum(l => l.Subtotal);
 
-    public string MontoTotalTexto => MontoTotal.ToString("N2");
+    public string MontoTotalTexto => Dinero.ConReferencia(MontoTotal, MonedaImporte, TasaBcvReferencia, FechaBcvReferencia);
 
-    public string MontoCotizadoTexto => MontoCotizado.ToString("N2");
+    public string MontoCotizadoTexto => Dinero.Texto(MontoCotizado, MonedaImporte);
 
     public string LineasTexto => Lineas.Count == 0
         ? "Sin líneas"
@@ -130,7 +134,7 @@ public class OrdenCompraLinea
     public int? MarcaLubricanteId { get; set; }
     public string MarcaLubricanteNombre { get; set; } = string.Empty;   // snapshot
 
-    /// <summary>Mineral/Sintético/Semi-sintético. Lista cerrada: ver <see cref="Lubricante.Tipos"/>.</summary>
+    /// <summary>Mineral/Sintético/Semi-sintético. Lista cerrada: ver el catálogo anterior.</summary>
     public string? ClaseLubricante { get; set; }
 
     /// <summary>Envase en que viene, copiado tal cual de la cotización ganadora. De solo lectura
@@ -163,7 +167,7 @@ public class OrdenCompraLinea
 
     public decimal Subtotal => Cantidad * PrecioUnitario;
 
-    public string TipoInsumoTexto => TipoInsumo == TipoInsumo.Combustible ? "Combustible" : "Repuesto";
+    public string TipoInsumoTexto => TipoInsumo == TipoInsumo.Combustible ? "Combustible" : "Artículo de almacén";
 
     public bool EsCombustible => TipoInsumo == TipoInsumo.Combustible;
 

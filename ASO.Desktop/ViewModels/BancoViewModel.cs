@@ -51,6 +51,9 @@ public sealed class MovimientosBancoCrudViewModel : CrudViewModelBase<Movimiento
 
         ConciliarCommand = new RelayCommand(Conciliar,
             () => SelectedItem is { } m && _servicio.PuedeConciliar(m) && _sesionActual.Puede(Permisos.Banco.Conciliar));
+        RevisarHistoricoCommand = new RelayCommand(RevisarHistorico,
+            () => SelectedItem is { PendienteRevision: true, Estado: not EstadoMovimientoBanco.Anulado }
+                  && _sesionActual.Puede(Permisos.Banco.Conciliar));
 
         DesconciliarCommand = new RelayCommand(Desconciliar,
             () => SelectedItem is { } m && _servicio.PuedeDesconciliar(m) && _sesionActual.Puede(Permisos.Banco.Conciliar));
@@ -66,6 +69,7 @@ public sealed class MovimientosBancoCrudViewModel : CrudViewModelBase<Movimiento
 
     public ICommand CambiarFiltroEstadoCommand { get; }
     public ICommand ConciliarCommand { get; }
+    public ICommand RevisarHistoricoCommand { get; }
     public ICommand DesconciliarCommand { get; }
     public ICommand AnularCommand { get; }
     public ICommand TransferirCommand { get; }
@@ -78,7 +82,7 @@ public sealed class MovimientosBancoCrudViewModel : CrudViewModelBase<Movimiento
 
     /// <summary>
     /// La cuenta que se está mirando. Va en la pantalla y no en el diálogo, con el mismo criterio
-    /// que el frente de <see cref="HorariosViewModel"/>: se trabaja una cuenta seguida, así que
+    /// que otros filtros por contexto: se trabaja una cuenta seguida, así que
     /// preguntarla en cada alta sería teclear diez veces la misma respuesta. Además acota la
     /// tabla, que es lo que hace que el saldo de la cabecera signifique algo.
     /// </summary>
@@ -143,8 +147,8 @@ public sealed class MovimientosBancoCrudViewModel : CrudViewModelBase<Movimiento
     /// </summary>
     public decimal DiferenciaConciliacion => SaldoLibro - SaldoConciliado;
 
-    public string SaldoLibroTexto => SaldoLibro.ToString("N2");
-    public string SaldoConciliadoTexto => SaldoConciliado.ToString("N2");
+    public string SaldoLibroTexto => $"{SaldoLibro:N2} {CuentaSeleccionada?.Moneda}";
+    public string SaldoConciliadoTexto => $"{SaldoConciliado:N2} {CuentaSeleccionada?.Moneda}";
     public string DiferenciaTexto => DiferenciaConciliacion.ToString("N2");
 
     protected override string ModuloPermiso => "Banco";
@@ -173,6 +177,7 @@ public sealed class MovimientosBancoCrudViewModel : CrudViewModelBase<Movimiento
             "Anulados" => item.Estado == EstadoMovimientoBanco.Anulado,
             "Entradas" => item.Tipo == TipoMovimientoBanco.Entrada,
             "Salidas" => item.Tipo == TipoMovimientoBanco.Salida,
+            "Por revisar" => item.PendienteRevision && item.Estado != EstadoMovimientoBanco.Anulado,
             _ => true
         };
     }
@@ -249,6 +254,18 @@ public sealed class MovimientosBancoCrudViewModel : CrudViewModelBase<Movimiento
             editor.Concepto,
             editor.Referencia,
             _sesionActual.UsuarioActual?.Id ?? 0).Salida);
+    }
+
+    private void RevisarHistorico()
+    {
+        if (SelectedItem is not { } movimiento || _cuentas.GetById(movimiento.CuentaId) is not { } cuenta)
+            return;
+        var editor = new AsientoBancoEditorViewModel($"Revisar movimiento Nº {movimiento.Id}",
+            movimiento.Concepto, movimiento.Monto, null, movimiento.Tipo == TipoMovimientoBanco.Entrada,
+            _servicio.CuentasActivas().Where(c => c.Id != cuenta.Id).Prepend(cuenta).ToArray(),
+            _dialogos, "Guardar revisión", movimiento);
+        if (_dialogos.MostrarEditor(editor))
+            Aplicar(() => _servicio.RevisarHistorico(movimiento, editor.Resultado));
     }
 
     /// <summary>
@@ -343,7 +360,7 @@ public sealed class CuentasBancariasCrudViewModel : CrudViewModelBase<CuentaBanc
     protected override string ModuloPermiso => "CuentasBancarias";
 
     /// <summary>El disponible de todas las cuentas activas, que es la cifra que importa.</summary>
-    public string ResumenDisponible => $"Disponible {_servicio.DisponibleTotal():N2}";
+    public string ResumenDisponible => $"Disponible {_servicio.DisponiblePorMoneda()}";
 
     public override void Recargar()
     {

@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="ASO.Desktop.Views.LiquidacionesView"
+<UserControl x:Class="ASO.Desktop.Views.LiquidacionesView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -127,6 +127,7 @@
                      Foreground="{DynamicResource TextSecondaryBrush}" />
         </Grid>
 
+        <TextBlock Text="{Binding ResumenPago}" TextWrapping="Wrap" />
         <DataGrid Style="{StaticResource DataGridStyle}" MaxHeight="180" Margin="0,8,0,0"
                   ItemsSource="{Binding SelectedItem.Lineas}"
                   SelectedItem="{Binding LineaSeleccionada}">
@@ -135,6 +136,7 @@
             <controls:ColumnaTexto Header="Origen" Binding="{Binding OrigenTexto}" Width="11*" MinWidth="84" />
             <controls:ColumnaNumero Header="Cantidad" Binding="{Binding CantidadTexto}" Width="13*" MinWidth="90" />
             <controls:ColumnaNumero Header="Tarifa" Binding="{Binding TarifaTexto}" Width="10*" MinWidth="76" />
+            <controls:ColumnaNumero Header="Km" Binding="{Binding Kilometros, StringFormat=N2}" Width="10*" MinWidth="60" />
             <controls:ColumnaNumero Header="Monto" Binding="{Binding MontoTexto}" Width="12*" MinWidth="88" />
           </DataGrid.Columns>
         </DataGrid>

@@ -10,8 +10,14 @@ public enum StockStatus
     Agotado
 }
 
+public enum CategoriaArticuloAlmacen
+{
+    Repuestos,
+    Variado
+}
+
 /// <summary>
-/// Repuesto o consumible de taller/almacén.
+/// Artículo del catálogo de almacén.
 /// </summary>
 public class InventoryItem : IEntidad<string>, IDeOrganizacion
 {
@@ -24,7 +30,10 @@ public class InventoryItem : IEntidad<string>, IDeOrganizacion
     public string Id => Codigo;
 
     public string Nombre { get; set; } = string.Empty;
-    public string Categoria { get; set; } = string.Empty;
+    public string Descripcion { get; set; } = string.Empty;
+    public string Notas { get; set; } = string.Empty;
+    public CategoriaArticuloAlmacen Categoria { get; set; } = CategoriaArticuloAlmacen.Variado;
+    public bool AdmiteDestinoFlota => Categoria == CategoriaArticuloAlmacen.Repuestos;
     public string Unidad { get; set; } = string.Empty;
     public string Ubicacion { get; set; } = string.Empty;
     /// <summary>
@@ -34,11 +43,18 @@ public class InventoryItem : IEntidad<string>, IDeOrganizacion
     public decimal StockActual { get; set; }
     public decimal StockMinimo { get; set; }
     public decimal CostoUnitario { get; set; }
+    public Moneda? MonedaCosto { get; set; }
+    public byte[]? FotoPendiente { get; set; }
+    public bool CambioFoto { get; set; }
 
     public decimal ValorTotal => StockActual * CostoUnitario;
+    public string ValorTotalTexto => Dinero.Texto(ValorTotal, MonedaCosto);
+    public string UltimoCostoTexto => MonedaCosto is null && CostoUnitario == 0
+        ? "—" : Dinero.Texto(CostoUnitario, MonedaCosto);
+    public string Etiqueta => $"{Codigo} · {Nombre}";
 
     public StockStatus Estado =>
-        StockActual == 0 ? StockStatus.Agotado :
+        StockActual <= 0 ? StockStatus.Agotado :
         StockActual <= StockMinimo ? StockStatus.Bajo :
         StockStatus.Ok;
 

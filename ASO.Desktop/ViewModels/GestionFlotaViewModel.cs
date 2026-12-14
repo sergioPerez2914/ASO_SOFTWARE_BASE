@@ -24,6 +24,7 @@ public sealed class GestionFlotaViewModel : PantallaViewModelBase
 
     private readonly FlotaService _flota;
     private readonly MantenimientoService _mantenimiento;
+    private readonly BancoService _banco;
     private readonly IServicioDialogo _dialogos;
     private readonly SolicitudesDeCambio _solicitudes;
     private readonly ISesionActual _sesion;
@@ -43,12 +44,12 @@ public sealed class GestionFlotaViewModel : PantallaViewModelBase
 
         var activos = DataSourceFactory.CrearActivosFlota();
         _activos = activos;
+        _banco = new BancoService(DataSourceFactory.CrearMovimientosBanco(), DataSourceFactory.CrearCuentasBancarias(), _sesion);
         var mantenimientos = DataSourceFactory.CrearMantenimientos();
         _remesas = DataSourceFactory.CrearRemesas();
 
         _flota = new FlotaService(activos, _remesas, mantenimientos, DataSourceFactory.CrearValesCombustible(), _sesion);
-        _mantenimiento = new MantenimientoService(mantenimientos, activos,
-            DataSourceFactory.CrearReglasMantenimiento(), DataSourceFactory.CrearEventosOperacion(), _remesas, _sesion);
+        _mantenimiento = DataSourceFactory.CrearServicioMantenimiento(_sesion, _banco);
         _dialogos = new ServicioDialogo();
         _solicitudes = new SolicitudesDeCambio(_sesion, _dialogos);
 
@@ -316,7 +317,7 @@ public sealed class GestionFlotaViewModel : PantallaViewModelBase
             return;
 
         var editor = new MantenimientoEditorViewModel(new MantenimientoRegistro(),
-            [.. Activos], _remesas, preseleccionado: activo);
+            [.. Activos], _remesas, _banco, _dialogos, preseleccionado: activo);
         if (!_dialogos.MostrarEditor(editor))
             return;
 
@@ -324,7 +325,7 @@ public sealed class GestionFlotaViewModel : PantallaViewModelBase
         {
             // La lectura del activo pudo cambiar, pero ya no hay que ir a buscarla: guardar
             // dispara la recarga de la pantalla, que relee la flota y el detalle abierto.
-            _mantenimiento.Registrar(editor.ObtenerResultado());
+            _mantenimiento.Registrar(editor.ObtenerResultado(), editor.Compra, editor.Salidas, editor.Pago);
             _idActivoASeleccionar = activo.Id;
         }
         catch (InvalidOperationException ex)

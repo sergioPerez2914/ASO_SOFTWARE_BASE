@@ -15,9 +15,9 @@
     </Grid.RowDefinitions>
 
     <controls:PageHeader Grid.Row="0" Titulo="Administración"
-                         Descripcion="Los usuarios del núcleo, con sus permisos, y los datos del propio núcleo." />
+                         Descripcion="Usuarios, datos del núcleo y herramientas de administración." />
 
-    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,4,0,0">
+    <WrapPanel Grid.Row="1" Margin="0,4,0,0">
       <RadioButton Content="Usuarios" GroupName="AdminAcceso"
                    Style="{StaticResource SegmentedTabStyle}"
                    IsChecked="{Binding EsUsuarios, Mode=TwoWay}" />
@@ -27,12 +27,128 @@
       <RadioButton Content="Zafra" GroupName="AdminAcceso"
                    Style="{StaticResource SegmentedTabStyle}"
                    IsChecked="{Binding EsZafra, Mode=TwoWay}" />
-    </StackPanel>
+      <RadioButton Content="Bitácora" GroupName="AdminAcceso"
+                   Style="{StaticResource SegmentedTabStyle}"
+                   Visibility="{Binding Bitacora.PuedeVer, Converter={StaticResource BoolToVis}}"
+                   IsChecked="{Binding EsBitacora, Mode=TwoWay}" />
+      <RadioButton Content="Respaldos" GroupName="AdminAcceso"
+                   Style="{StaticResource SegmentedTabStyle}"
+                   Visibility="{Binding Respaldos.PuedeVer, Converter={StaticResource BoolToVis}}"
+                   IsChecked="{Binding EsRespaldos, Mode=TwoWay}" />
+    </WrapPanel>
 
     <Border Grid.Row="1" Style="{StaticResource TabStripStyle}" VerticalAlignment="Bottom" />
 
+    <Grid Grid.Row="2" Margin="0,16,0,0"
+          Visibility="{Binding MostrarBitacora, Converter={StaticResource BoolToVis}}">
+      <Grid DataContext="{Binding Bitacora}">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border Style="{StaticResource ToolbarStyle}">
+          <StackPanel>
+            <WrapPanel>
+              <controls:SearchBox Width="192" Margin="0,0,8,6"
+                                  AutomationProperties.Name="Buscar entidad o número de registro"
+                                  Texto="{Binding Busqueda, Mode=TwoWay}" />
+              <StackPanel Orientation="Horizontal" Margin="0,0,8,6">
+                <Label Content="Usuario" Target="{Binding ElementName=UsuarioBitacora}" VerticalAlignment="Center" />
+                <TextBox x:Name="UsuarioBitacora" Width="116" Style="{StaticResource FormTextBoxStyle}"
+                         Text="{Binding Usuario, UpdateSourceTrigger=PropertyChanged}" />
+              </StackPanel>
+              <ComboBox Width="118" Margin="0,0,8,6" AutomationProperties.Name="Acción"
+                        ItemsSource="{Binding Acciones}" SelectedItem="{Binding Accion}"
+                        Style="{StaticResource FormComboBoxStyle}" />
+            </WrapPanel>
+            <WrapPanel>
+              <StackPanel Orientation="Horizontal" Margin="0,0,8,6">
+                <Label Content="Desde" Target="{Binding ElementName=DesdeBitacora}" VerticalAlignment="Center" />
+                <DatePicker x:Name="DesdeBitacora" Width="132" Style="{StaticResource FormDatePickerStyle}"
+                            SelectedDate="{Binding Desde}" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Margin="0,0,8,6">
+                <Label Content="Hasta" Target="{Binding ElementName=HastaBitacora}" VerticalAlignment="Center" />
+                <DatePicker x:Name="HastaBitacora" Width="132" Style="{StaticResource FormDatePickerStyle}"
+                            SelectedDate="{Binding Hasta}" />
+              </StackPanel>
+              <Button Content="Buscar" Command="{Binding Buscar}" Margin="0,0,0,6"
+                      Style="{StaticResource PrimaryButtonStyle}" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+        <Border Grid.Row="1" Style="{StaticResource SectionCardStyle}" Padding="0">
+          <DataGrid Style="{StaticResource DataGridStyle}" ItemsSource="{Binding Filas}"
+                    SelectedItem="{Binding Seleccion}" RowDetailsVisibilityMode="VisibleWhenSelected">
+            <DataGrid.Columns>
+              <controls:ColumnaTexto Header="Fecha y hora" Width="145" Binding="{Binding FechaLocal}" />
+              <controls:ColumnaTexto Header="Usuario" Width="*" MinWidth="85" Binding="{Binding UsuarioNombre}" />
+              <controls:ColumnaTexto Header="Acción" Width="99" Binding="{Binding Accion}" />
+              <controls:ColumnaTexto Header="Entidad" Width="*" MinWidth="105" Binding="{Binding Entidad}" />
+              <controls:ColumnaTexto Header="Registro" Width="*" MinWidth="80" Binding="{Binding Registro}" />
+            </DataGrid.Columns>
+            <DataGrid.RowDetailsTemplate>
+              <DataTemplate>
+                <DataGrid Margin="12,4" MaxHeight="165" Style="{StaticResource DataGridStyle}"
+                          ItemsSource="{Binding DataContext.Bitacora.Campos, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                  <DataGrid.Columns>
+                    <controls:ColumnaTexto Header="Campo" Width="2*" MinWidth="105" Binding="{Binding Campo}" />
+                    <controls:ColumnaTexto Header="Antes" Width="3*" MinWidth="120" Binding="{Binding Antes}" />
+                    <controls:ColumnaTexto Header="Después" Width="3*" MinWidth="120" Binding="{Binding Despues}" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </DataTemplate>
+            </DataGrid.RowDetailsTemplate>
+          </DataGrid>
+        </Border>
+        <WrapPanel Grid.Row="2" Margin="0,8,0,0">
+          <Button Content="Anterior" Command="{Binding Anterior}" Style="{StaticResource SecondaryButtonStyle}" />
+          <Button Content="Siguiente" Command="{Binding Siguiente}" Style="{StaticResource SecondaryButtonStyle}" />
+          <TextBlock Text="{Binding Estado}" VerticalAlignment="Center" TextWrapping="Wrap" />
+        </WrapPanel>
+      </Grid>
+    </Grid>
+
+    <Grid Grid.Row="2" Margin="0,16,0,0"
+          Visibility="{Binding MostrarRespaldos, Converter={StaticResource BoolToVis}}">
+      <Grid DataContext="{Binding Respaldos}">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Border Style="{StaticResource ToolbarStyle}">
+          <StackPanel>
+            <TextBlock Text="{Binding UltimaCopia}" FontSize="{StaticResource FsTitle}" TextWrapping="Wrap" />
+            <WrapPanel Margin="0,8,0,4">
+              <Button Content="Respaldar ahora" Command="{Binding RespaldarAhora}" Style="{StaticResource PrimaryButtonStyle}" />
+              <Button Content="Abrir carpeta" Command="{Binding AbrirCarpeta}" Style="{StaticResource SecondaryButtonStyle}" />
+              <Button Content="Actualizar" Command="{Binding Actualizar}" Style="{StaticResource SecondaryButtonStyle}" />
+            </WrapPanel>
+            <TextBlock Text="{Binding Estado}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Diagnostico}" FontSize="{StaticResource FsCaption}"
+                       Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Row="1" Style="{StaticResource SectionCardStyle}" Padding="0">
+          <DataGrid Style="{StaticResource DataGridStyle}" ItemsSource="{Binding Filas}">
+            <DataGrid.Columns>
+              <controls:ColumnaTexto Header="Fecha y hora" Width="145" Binding="{Binding FechaLocal}" />
+              <controls:ColumnaTexto Header="Origen" Width="100" Binding="{Binding Origen}" />
+              <controls:ColumnaTexto Header="Estado" Width="100" Binding="{Binding Estado}" />
+              <controls:ColumnaNumero Header="Tamaño" Width="91" Binding="{Binding Tamano}" />
+              <controls:ColumnaTexto Header="Usuario" Width="*" MinWidth="110" Binding="{Binding UsuarioNombre}" />
+              <controls:ColumnaTexto Header="Archivo" Width="2*" MinWidth="145" Binding="{Binding Archivo}" />
+              <controls:ColumnaTexto Header="Error" Width="2*" MinWidth="150" Binding="{Binding Error}" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Border>
+      </Grid>
+    </Grid>
+
     <!-- Ficha del nucleo instalado: no es un padron, es la unica fila -->
-    <Grid Grid.Row="2" Margin="0,24,0,0" Visibility="{Binding MostrarNucleo, Converter={StaticResource BoolToVis}}">
+    <ScrollViewer Grid.Row="2" Margin="0,24,0,0" VerticalScrollBarVisibility="Auto"
+                  Visibility="{Binding MostrarNucleo, Converter={StaticResource BoolToVis}}">
       <Border DataContext="{Binding Nucleo}" Style="{StaticResource CardStyle}"
               VerticalAlignment="Top" HorizontalAlignment="Left" Width="460">
         <StackPanel>
@@ -57,10 +173,56 @@
                    IsEnabled="{Binding PuedeEditar}"
                    Text="{Binding CodigoCam, UpdateSourceTrigger=PropertyChanged}" />
 
+          <TextBlock Text="Emisor de la factura" FontSize="{StaticResource FsTitle}" FontWeight="{StaticResource FwBold}"
+                     Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,20,0,0" />
+          <TextBlock Text="Completa la razón social, el RIF y la dirección fiscal para emitir facturas."
+                     FontSize="{StaticResource FsCaption}" TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,8" />
+
+          <TextBlock Text="Razón social" Style="{StaticResource FormLabelStyle}" />
+          <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="200" IsEnabled="{Binding PuedeEditar}"
+                   Text="{Binding RazonSocial, UpdateSourceTrigger=PropertyChanged}" />
+
+          <TextBlock Text="RIF" Style="{StaticResource FormLabelStyle}" />
+          <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="30" IsEnabled="{Binding PuedeEditar}"
+                   Text="{Binding Rif, UpdateSourceTrigger=PropertyChanged}" />
+
+          <TextBlock Text="Dirección fiscal" Style="{StaticResource FormLabelStyle}" />
+          <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="300" IsEnabled="{Binding PuedeEditar}"
+                   AcceptsReturn="True" TextWrapping="Wrap" Height="64"
+                   Text="{Binding DireccionFiscal, UpdateSourceTrigger=PropertyChanged}" />
+
+          <TextBlock Text="Teléfono (opcional)" Style="{StaticResource FormLabelStyle}" />
+          <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="40" IsEnabled="{Binding PuedeEditar}"
+                   Text="{Binding Telefono, UpdateSourceTrigger=PropertyChanged}" />
+
           <Button Content="Guardar" Style="{StaticResource PrimaryButtonStyle}" Margin="0,16,0,0" HorizontalAlignment="Left" Command="{Binding GuardarCommand}" />
+
+          <TextBlock Text="Tasa BCV" FontSize="{StaticResource FsTitle}" FontWeight="{StaticResource FwBold}"
+                     Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,20,0,0" />
+          <TextBlock Text="{Binding TasaBcvTexto}" TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,8" />
+          <Button Content="Actualizar tasa BCV" Style="{StaticResource SecondaryButtonStyle}"
+                  HorizontalAlignment="Left" Command="{Binding ActualizarTasaCommand}" />
+          <Expander Header="Registrar tasa por fecha con respaldo" Margin="0,16,0,0" IsEnabled="{Binding PuedeEditar}">
+            <StackPanel>
+              <controls:FormField Etiqueta="Fecha efectiva">
+                <DatePicker Style="{StaticResource FormDatePickerStyle}" SelectedDate="{Binding FechaTasaRespaldada}" />
+              </controls:FormField>
+              <controls:FormField Etiqueta="Bs. por USD">
+                <TextBox Style="{StaticResource FormTextBoxStyle}" Text="{Binding ValorTasaRespaldada, UpdateSourceTrigger=PropertyChanged}" />
+              </controls:FormField>
+              <controls:FormField Etiqueta="Referencia del respaldo">
+                <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="500"
+                         Text="{Binding RespaldoTasa, UpdateSourceTrigger=PropertyChanged}" />
+              </controls:FormField>
+              <Button Content="Guardar tasa respaldada" Style="{StaticResource SecondaryButtonStyle}"
+                      HorizontalAlignment="Left" Margin="0,8,0,0" Command="{Binding RegistrarTasaRespaldadaCommand}" />
+            </StackPanel>
+          </Expander>
         </StackPanel>
       </Border>
-    </Grid>
+    </ScrollViewer>
 
     <!-- Usuarios y sus permisos: maestro-detalle, se ve a quien se esta editando todo el tiempo -->
     <Grid Grid.Row="2" Margin="0,24,0,0" Visibility="{Binding MostrarUsuarios, Converter={StaticResource BoolToVis}}">

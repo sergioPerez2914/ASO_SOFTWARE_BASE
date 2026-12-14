@@ -26,9 +26,9 @@ public sealed class DetalleBoletosPesajeViewModel : CrudEditorViewModelBase
         ExportarBoletoCommand = new RelayCommand(() =>
         {
             if (Seleccionado is { } boleto)
-                Exportar([boleto], boleto.Unidad.ToString().ToLowerInvariant());
+                Exportar([boleto], $"{boleto.Unidad.ToString().ToLowerInvariant()}-{boleto.Posicion}");
         }, () => Seleccionado is not null);
-        ExportarAmbosCommand = new RelayCommand(() => Exportar(Boletos, "boletos"), () => Boletos.Count == 2);
+        ExportarTodosCommand = new RelayCommand(() => Exportar(Boletos, "boletos"), () => Boletos.Count > 1);
         AdjuntarFotoCommand = new RelayCommand(AdjuntarFoto, PuedeAdjuntar);
         Seleccionado = Boletos.FirstOrDefault();
     }
@@ -42,7 +42,7 @@ public sealed class DetalleBoletosPesajeViewModel : CrudEditorViewModelBase
         ? $"Distancia impresa · {_remesa.DistanciaBoletoKm:0.##} km    Neto total · {_remesa.PesoNetoT:N3} t"
         : _remesa.RecepcionTexto;
     public ICommand ExportarBoletoCommand { get; }
-    public ICommand ExportarAmbosCommand { get; }
+    public ICommand ExportarTodosCommand { get; }
     public ICommand AdjuntarFotoCommand { get; }
 
     private BoletoPesaje? _seleccionado;
@@ -81,7 +81,7 @@ public sealed class DetalleBoletosPesajeViewModel : CrudEditorViewModelBase
     private void RecargarFoto()
     {
         Foto = null;
-        if (Seleccionado is { } boleto && _fuente.ObtenerFotoBoleto(_remesa.Id, boleto.Unidad) is { } bytes)
+        if (Seleccionado is { } boleto && _fuente.ObtenerFotoBoleto(_remesa.Id, boleto.Identidad) is { } bytes)
             Foto = Decodificar(bytes);
     }
 
@@ -103,7 +103,7 @@ public sealed class DetalleBoletosPesajeViewModel : CrudEditorViewModelBase
             var bytes = new byte[archivo.Length];
             archivo.ReadExactly(bytes);
             var imagen = Decodificar(bytes);
-            _fuente.GuardarFotoBoleto(_remesa.Id, boleto.Unidad, bytes);
+            _fuente.GuardarFotoBoleto(_remesa.Id, boleto.Identidad, bytes);
             Foto = imagen;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException

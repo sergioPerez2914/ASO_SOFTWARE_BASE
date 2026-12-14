@@ -42,6 +42,8 @@ public class SalidaInventario : IEntidad<int>, IDeOrganizacion
 
     /// <summary>Copia del costo del artículo al momento de confirmar. Antes de eso vale 0.</summary>
     public decimal CostoUnitario { get; set; }
+    public Moneda? MonedaCosto { get; set; }
+    public string CategoriaArticulo { get; set; } = string.Empty;
 
     public decimal CostoTotal => Cantidad * CostoUnitario;
 
@@ -81,7 +83,7 @@ public class SalidaInventario : IEntidad<int>, IDeOrganizacion
 
     public string CantidadTexto => $"{Cantidad:N2} {Unidad}";
 
-    public string CostoTotalTexto => Estado == EstadoSalida.Borrador ? "—" : CostoTotal.ToString("N2");
+    public string CostoTotalTexto => Estado == EstadoSalida.Borrador ? "—" : Dinero.Texto(CostoTotal, MonedaCosto);
 
     public string MantenimientoTexto => MantenimientoId is { } id ? $"Nº {id}" : "—";
 

@@ -1,26 +1,17 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using ASO.Desktop.Models;
 
 namespace ASO.Desktop.Services;
 
-/// <summary>
-/// Reglas de la nómina. La liquidación no se captura a mano: se genera cruzando lo que ya está
-/// registrado en el sistema — remesas confirmadas, jornadas cerradas y el tarifario vigente — y
-/// solo después admite ajustes por conceptos (bonos, anticipos).
-///
-/// Dos reglas mandan sobre todo lo demás:
-/// - Solo cuentan las remesas confirmadas o recibidas: un borrador no se paga y una anulada tampoco.
-/// - Una remesa no se liquida dos veces. La lista <c>RemesaIdsIncluidas</c> de las liquidaciones
-///   no anuladas es el registro de lo ya pagado, y de ahí sale el descarte.
-/// </summary>
+/// <summary>Genera liquidaciones de sueldo fijo, por tonelada trabajada y por servicios de núcleos.</summary>
 public sealed class LiquidacionService
 {
     private readonly ILiquidacionDataSource _liquidaciones;
     private readonly IRemesaDataSource _remesas;
     private readonly TarifaService _tarifas;
-    private readonly HorarioService _horarios;
+    private readonly IMantenimientoRegistroDataSource _mantenimientos;
     private readonly BancoService _banco;
     private readonly ISesionActual _sesion;
 
@@ -31,14 +22,14 @@ public sealed class LiquidacionService
     public LiquidacionService(ILiquidacionDataSource liquidaciones,
                               IRemesaDataSource remesas,
                               TarifaService tarifas,
-                              HorarioService horarios,
+                              IMantenimientoRegistroDataSource mantenimientos,
                               BancoService banco,
                               ISesionActual sesion)
     {
         _liquidaciones = liquidaciones;
         _remesas = remesas;
         _tarifas = tarifas;
-        _horarios = horarios;
+        _mantenimientos = mantenimientos;
         _banco = banco;
         _sesion = sesion;
     }
@@ -81,6 +72,7 @@ public sealed class LiquidacionService
 
         var liquidacion = new Liquidacion
         {
+            MonedaImporte = Moneda.USD,
             SujetoTipo = SujetoLiquidacion.Nucleo,
             SujetoCodigo = nucleoCodigo,
             SujetoNombre = nucleoNombre,
@@ -125,49 +117,124 @@ public sealed class LiquidacionService
         return _liquidaciones.Add(liquidacion);
     }
 
-    /// <summary>
-    /// Arma el borrador de un empleado: las horas cerradas del período por la tarifa horaria
-    /// vigente.
-    /// </summary>
+    public static (DateTime Desde, DateTime Hasta) PeriodoRegular(DateTime fecha, FrecuenciaNomina frecuencia)
+    {
+        var inicioMes = new DateTime(fecha.Year, fecha.Month, 1);
+        var finMes = inicioMes.AddMonths(1).AddDays(-1);
+        if (frecuencia == FrecuenciaNomina.Mensual)
+            return (inicioMes, finMes);
+
+        return fecha.Day <= 15 ? (inicioMes, inicioMes.AddDays(14)) : (inicioMes.AddDays(15), finMes);
+    }
+
     public Liquidacion GenerarParaEmpleado(Empleado empleado, DateTime desde, DateTime hasta, int creadoPorId)
     {
         if (!_sesion.Puede(Permisos.Nomina.Generar))
             throw new InvalidOperationException("No tienes permiso para generar liquidaciones.");
+        if (!empleado.Activo)
+            throw new InvalidOperationException("Seleccione un empleado activo.");
 
+        desde = desde.Date;
+        hasta = hasta.Date;
         ValidarPeriodo(desde, hasta);
-
-        var horas = _horarios.HorasEnPeriodo(TipoPersonal.Administrativo, empleado.Id, desde, hasta);
-        if (horas <= 0)
-            throw new InvalidOperationException(
-                $"{empleado.Nombre} no tiene jornadas cerradas entre el {desde:dd/MM/yyyy} y el {hasta:dd/MM/yyyy}.");
-
-        var tarifa = _tarifas.ExigirVigente(ServicioZafra.Otro, AmbitoTarifa.PagoDestajo, hasta, UnidadTarifa.Hora);
 
         var liquidacion = new Liquidacion
         {
+            MonedaImporte = Moneda.USD,
             SujetoTipo = SujetoLiquidacion.Empleado,
             SujetoCodigo = empleado.Id.ToString(),
             SujetoNombre = empleado.Nombre,
+            TipoNominaEmpleado = empleado.TipoNomina,
+            FrecuenciaEmpleado = empleado.TipoNomina == TipoNomina.Regular ? empleado.Frecuencia : null,
             PeriodoDesde = desde,
             PeriodoHasta = hasta,
             Estado = EstadoLiquidacion.Borrador,
             CreadoPorId = creadoPorId,
-            FechaCreacion = DateTime.Now,
-            Lineas =
-            [
-                new LiquidacionLinea
-                {
-                    Concepto = tarifa.Concepto,
-                    Origen = OrigenLinea.Horas,
-                    Cantidad = horas,
-                    UnidadTexto = "h",
-                    TarifaMonto = tarifa.MontoPorUnidad,
-                    Monto = Math.Round(horas * tarifa.MontoPorUnidad, 2)
-                }
-            ]
+            FechaCreacion = DateTime.Now
         };
+        var vigentes = _liquidaciones.GetAll().Where(l => l.SujetoTipo == SujetoLiquidacion.Empleado &&
+            l.SujetoCodigo == liquidacion.SujetoCodigo && l.Estado != EstadoLiquidacion.Anulada).ToList();
 
-        return _liquidaciones.Add(liquidacion);
+        if (empleado.TipoNomina == TipoNomina.Regular)
+        {
+            if (PeriodoRegular(desde, empleado.Frecuencia) != (desde, hasta))
+                throw new InvalidOperationException("Selecciona un período completo según la frecuencia del empleado.");
+            if (empleado.SueldoMensualUsd is not > 0)
+                throw new InvalidOperationException("Configura el sueldo mensual en la ficha del empleado.");
+            var sueldoMensual = empleado.SueldoMensualUsd.Value;
+            var primeraQuincena = Dinero.Redondear(sueldoMensual / 2m);
+            var basePagar = empleado.Frecuencia == FrecuenciaNomina.Mensual ? sueldoMensual
+                : desde.Day == 1 ? primeraQuincena : sueldoMensual - primeraQuincena;
+            liquidacion.Lineas.Add(new LiquidacionLinea
+            {
+                Concepto = empleado.Frecuencia == FrecuenciaNomina.Mensual ? "Sueldo mensual" : "Sueldo quincenal",
+                Origen = OrigenLinea.Sueldo,
+                Cantidad = 1m,
+                TarifaMonto = sueldoMensual,
+                Monto = basePagar
+            });
+        }
+        else
+        {
+            var reservadas = vigentes.SelectMany(l => l.RemesaIdsIncluidas).ToHashSet();
+            AgregarToneladas(liquidacion, empleado, reservadas);
+        }
+
+        var extrasReservados = vigentes.SelectMany(l => l.Lineas).Where(l => l.MantenimientoId.HasValue)
+            .Select(l => l.MantenimientoId!.Value).ToHashSet();
+        foreach (var trabajo in _mantenimientos.ObtenerExtras(empleado.Id, hasta))
+        {
+            if (extrasReservados.Contains(trabajo.Id))
+                continue;
+            liquidacion.Lineas.Add(new LiquidacionLinea
+            {
+                Concepto = $"Extra de mano de obra · Mantenimiento Nº {trabajo.Id}",
+                Origen = OrigenLinea.ExtraMantenimiento,
+                MantenimientoId = trabajo.Id,
+                Monto = trabajo.CostoManoObra!.Value
+            });
+        }
+
+        if (liquidacion.Neto <= 0)
+            throw new InvalidOperationException("El período no tiene un importe positivo pendiente de liquidar.");
+
+        return _liquidaciones.AgregarParaEmpleado(liquidacion, empleado);
+    }
+
+    private void AgregarToneladas(Liquidacion liquidacion, Empleado empleado, HashSet<int> reservadas)
+    {
+        var remesas = _remesas.GetAll().Where(r => r.Estado == EstadoRemesa.Recibida && r.PesoNetoT is > 0 &&
+            r.LlegadaCentral is { } llegada && llegada.Date >= liquidacion.PeriodoDesde &&
+            llegada.Date <= liquidacion.PeriodoHasta && r.TrabajoEmpleado(empleado.Id) && !reservadas.Contains(r.Id))
+            .OrderBy(r => r.LlegadaCentral).ThenBy(r => r.Id).ToList();
+
+        if (remesas.Count == 0)
+            return;
+        if (empleado.TarifaToneladaUsd is not > 0)
+            throw new InvalidOperationException("Configura la tarifa por tonelada en la ficha del empleado.");
+
+        var tarifa = empleado.TarifaToneladaUsd.Value;
+        var toneladas = 0m;
+        var importeAcumulado = 0m;
+        foreach (var remesa in remesas)
+        {
+            toneladas += remesa.PesoNetoT!.Value;
+            var total = Dinero.Redondear(toneladas * tarifa);
+            liquidacion.Lineas.Add(new LiquidacionLinea
+            {
+                Concepto = $"Remesa Nº {remesa.Id}",
+                Origen = OrigenLinea.Toneladas,
+                RemesaId = remesa.Id,
+                Cantidad = remesa.PesoNetoT.Value,
+                UnidadTexto = "t",
+                TarifaMonto = tarifa,
+                Kilometros = remesa.EmpleadoChoferId == empleado.Id
+                    ? remesa.KilometrosRecorridos ?? remesa.DistanciaBoletoKm : null,
+                Monto = total - importeAcumulado
+            });
+            importeAcumulado = total;
+            liquidacion.RemesaIdsIncluidas.Add(remesa.Id);
+        }
     }
 
     // --- Ajustes y transiciones ---
@@ -177,6 +244,9 @@ public sealed class LiquidacionService
     {
         if (!PuedeEditarLineas(liquidacion))
             throw new InvalidOperationException("Solo se pueden agregar conceptos a una liquidación en borrador.");
+
+        if (liquidacion.MonedaImporte != Moneda.USD)
+            throw new InvalidOperationException("Genera una liquidación en USD para agregar conceptos a sus líneas.");
 
         if (!_sesion.Puede(Permisos.Nomina.EditarLineas))
             throw new InvalidOperationException("No tienes permiso para editar líneas de liquidación.");
@@ -212,8 +282,7 @@ public sealed class LiquidacionService
 
         if (linea.Origen != OrigenLinea.Concepto)
             throw new InvalidOperationException(
-                "Las líneas de destajo y de horas se calculan desde las remesas y las jornadas: " +
-                "corrija el documento de origen en vez de la liquidación.");
+                "Las líneas calculadas se corrigen en la ficha o en el documento de origen.");
 
         var copia = liquidacion.Clonar();
         var indice = liquidacion.Lineas.IndexOf(linea);
@@ -244,6 +313,9 @@ public sealed class LiquidacionService
         var copia = liquidacion.Clonar();
         copia.Estado = EstadoLiquidacion.Cerrada;
         copia.FechaCierre = DateTime.Now;
+        var tasa = ReferenciaMonetaria.DeFecha(ReferenciaMonetaria.Hoy);
+        copia.TasaBcvReferencia = tasa?.Valor;
+        copia.FechaBcvReferencia = tasa?.Fecha;
         _liquidaciones.Update(copia);
         return copia;
     }
@@ -266,11 +338,7 @@ public sealed class LiquidacionService
 
         _banco.RegistrarPagoLiquidacion(liquidacion, asiento, usuarioId);
 
-        var copia = liquidacion.Clonar();
-        copia.Estado = EstadoLiquidacion.Pagada;
-        copia.FechaPago = DateTime.Now;
-        _liquidaciones.Update(copia);
-        return copia;
+        return _liquidaciones.GetById(liquidacion.Id)!;
     }
 
     /// <summary>

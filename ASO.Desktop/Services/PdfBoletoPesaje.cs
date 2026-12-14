@@ -37,12 +37,12 @@ public static class PdfBoletoPesaje
         var etiqueta = new XFont("Arial", 10, XFontStyleEx.Bold);
         var texto = new XFont("Arial", 10);
 
-        foreach (var boleto in boletos.OrderBy(b => b.Unidad))
+        foreach (var boleto in boletos.OrderBy(b => b.Posicion).ThenBy(b => b.Unidad))
         {
             var pagina = documento.AddPage();
             pagina.Size = PageSize.A4;
             using var lienzo = XGraphics.FromPdfPage(pagina);
-            lienzo.DrawString($"Boleto de pesaje · {boleto.Unidad}", titulo, XBrushes.Black, 48, 65);
+            lienzo.DrawString(boleto.Etiqueta, titulo, XBrushes.Black, 48, 65);
             lienzo.DrawString($"Remesa Nº {remesa.Id}", texto, XBrushes.Black, 48, 91);
             lienzo.DrawLine(XPens.Black, 48, 108, pagina.Width.Point - 48, 108);
             var y = 134d;

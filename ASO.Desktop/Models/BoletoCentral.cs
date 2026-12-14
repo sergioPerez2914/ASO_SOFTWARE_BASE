@@ -6,8 +6,8 @@ namespace ASO.Desktop.Models;
 /// Boleto que emite el Central Azucarero al recibir una carga: el papel que cierra la remesa.
 /// Los campos siguen el ejemplar de <c>docs/boleto.pdf</c>.
 ///
-/// Es un tipo <i>owned</i> de <see cref="Remesa"/>, no un documento aparte: hay exactamente uno
-/// por remesa, nace y muere con ella y no tiene ciclo de vida propio que gobernar.
+/// Formato histórico de una remesa con boleto único. Los pesajes por unidad se guardan
+/// como <see cref="BoletoPesaje"/>.
 ///
 /// El pesaje NO vive aquí. <see cref="Remesa.PesoBrutoT"/>, <see cref="Remesa.TaraT"/> y
 /// <see cref="Remesa.PesoNetoT"/> se quedan en la remesa porque son las toneladas operativas que

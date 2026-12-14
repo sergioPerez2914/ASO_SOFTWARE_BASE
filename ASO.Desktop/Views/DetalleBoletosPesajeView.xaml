@@ -5,10 +5,10 @@
   <StackPanel>
     <TextBlock Text="{Binding Resumen}" Style="{StaticResource FormValorCalculadoStyle}" Margin="0,0,0,12" />
     <WrapPanel Margin="0,0,0,12">
-      <ComboBox Width="160" Margin="0,0,12,0" Style="{StaticResource FormComboBoxStyle}"
-                ItemsSource="{Binding Boletos}" DisplayMemberPath="Unidad" SelectedItem="{Binding Seleccionado}" />
+      <ComboBox Width="236" Margin="0,0,12,0" Style="{StaticResource FormComboBoxStyle}"
+                ItemsSource="{Binding Boletos}" DisplayMemberPath="Etiqueta" SelectedItem="{Binding Seleccionado}" />
       <Button Content="Exportar boleto" Margin="0,0,8,0" Command="{Binding ExportarBoletoCommand}" />
-      <Button Content="Exportar ambos" Margin="0,0,8,0" Command="{Binding ExportarAmbosCommand}" />
+      <Button Content="Exportar todos" Margin="0,0,8,0" Command="{Binding ExportarTodosCommand}" />
       <Button Content="Adjuntar foto" Command="{Binding AdjuntarFotoCommand}" />
     </WrapPanel>
     <ItemsControl ItemsSource="{Binding Campos}">

@@ -4,19 +4,12 @@ namespace ASO.Desktop.Models;
 public enum RolCampo
 {
     Operador,
-    Tractorista,
+    OperadorHistorico,
     Chofer,
     Remesero
 }
 
-/// <summary>
-/// Persona que interviene en la remesa: operador de la máquina de corte, tractorista,
-/// chofer de la unidad de transporte o remesero (autorizado por el núcleo para llenar el formato).
-///
-/// Padrón separado de <see cref="Empleado"/>: el personal de campo pertenece a un núcleo
-/// (C.O.D) y determina el pago por destajo, mientras que el empleado es nómina del centro.
-/// No se unifican hasta que el socio defina si son la misma persona en dos roles.
-/// </summary>
+/// <summary>Registro del padrón anterior conservado para consultar remesas y jornadas históricas.</summary>
 public class PersonalCampo : IEntidad<int>, IDeOrganizacion
 {
     /// <summary>Nucleo (organizacion) duenno de la fila; lo estampa AsoDbContext.SaveChanges.</summary>
@@ -26,6 +19,7 @@ public class PersonalCampo : IEntidad<int>, IDeOrganizacion
     public string Nombre { get; set; } = string.Empty;
     public string Cedula { get; set; } = string.Empty;
     public RolCampo Rol { get; set; }
+    public int? EmpleadoUnificadoId { get; set; }
 
     /// <summary>C.O.D: núcleo al que pertenece, según el sistema del CAM.</summary>
     public string NucleoCodigo { get; set; } = string.Empty;
@@ -35,7 +29,7 @@ public class PersonalCampo : IEntidad<int>, IDeOrganizacion
     public string RolTexto => Rol switch
     {
         RolCampo.Operador => "Operador",
-        RolCampo.Tractorista => "Tractorista",
+        RolCampo.OperadorHistorico => "Operador",
         RolCampo.Chofer => "Chofer",
         _ => "Remesero"
     };

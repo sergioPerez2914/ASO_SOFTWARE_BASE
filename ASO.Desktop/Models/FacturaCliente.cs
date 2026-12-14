@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace ASO.Desktop.Models;
@@ -40,6 +41,17 @@ public class FacturaCliente : IEntidad<int>, IDeOrganizacion
     // PROVISIONAL: plazo de crédito fijo. Pendiente de las condiciones reales del ingenio.
     public int DiasCredito { get; set; } = 30;
 
+    // Nulos en borradores y facturas emitidas antes de registrar los datos del emisor.
+    public string? EmisorRazonSocial { get; set; }
+    public string? EmisorRif { get; set; }
+    public string? EmisorDireccionFiscal { get; set; }
+    public string? EmisorTelefono { get; set; }
+    public string? EmisorCodigoCam { get; set; }
+
+    public decimal? TasaBcvEmision { get; set; }
+    public DateOnly? FechaTasaBcvEmision { get; set; }
+    public bool TasaBcvUltimaDisponible { get; set; }
+
     public List<FacturaClienteLinea> Lineas { get; set; } = [];
 
     public EstadoFacturaCliente Estado { get; set; }
@@ -55,6 +67,8 @@ public class FacturaCliente : IEntidad<int>, IDeOrganizacion
     // TODO: ZafraId cuando exista el maestro de zafras; todo se filtra por la zafra activa.
 
     public decimal Total => Lineas.Sum(l => l.Monto);
+
+    public decimal TotalReferencialBs(decimal tasa) => Math.Round(Total * tasa, 2, MidpointRounding.AwayFromZero);
 
     public decimal Toneladas => Lineas
         .Where(l => l.Servicio == ServicioZafra.Corte)
@@ -135,10 +149,20 @@ public class FacturaClienteLinea
 
     public string RemesaTexto => $"Nº {RemesaId}";
 
-    private string UnidadTexto => UnidadFacturable == UnidadTarifa.Kilometro ? "km" : "t";
-    public string CantidadTexto =>
-        $"{(CantidadFacturable ?? Toneladas).ToString(UnidadFacturable == UnidadTarifa.Kilometro ? "N2" : "N3")} {UnidadTexto}";
-    public string TarifaTexto => $"{TarifaMonto:N2} / {UnidadTexto}";
+    private string UnidadTexto => UnidadFacturable switch
+    {
+        UnidadTarifa.Kilometro => "km",
+        UnidadTarifa.Hora => "h",
+        UnidadTarifa.Viaje => "viaje",
+        _ => "t"
+    };
+    public string CantidadTexto => CantidadConUnidad(CultureInfo.CurrentCulture);
+    public string TarifaTexto => TarifaPorUnidad(CultureInfo.CurrentCulture);
+
+    internal string CantidadConUnidad(CultureInfo cultura) =>
+        $"{(CantidadFacturable ?? Toneladas).ToString(UnidadFacturable == UnidadTarifa.Kilometro ? "N2" : "N3", cultura)} {UnidadTexto}";
+
+    internal string TarifaPorUnidad(CultureInfo cultura) => $"{TarifaMonto.ToString("N2", cultura)} / {UnidadTexto}";
 
     public string MontoTexto => Monto.ToString("N2");
 

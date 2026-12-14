@@ -56,6 +56,20 @@ public class Remesa : IEntidad<int>, IDeOrganizacion
     public TipoCosecha TipoCosecha { get; set; }
 
     // --- Personal y vehículo (C.O.D = código del núcleo en el sistema del CAM) ---
+    // Los Ids del padrón anterior se conservan para consultar los documentos históricos.
+    public int? EmpleadoCosechadoraId { get; set; }
+    public int? EmpleadoTractorId { get; set; }
+    public int? EmpleadoAlzadoraId { get; set; }
+    public int? EmpleadoChoferId { get; set; }
+    public int? EmpleadoRemeseroId { get; set; }
+    public int? EmpleadoSupervisorId { get; set; }
+    public string OperadorAlzadoraNombre { get; set; } = string.Empty;
+    public string SupervisorNombre { get; set; } = string.Empty;
+    public string NucleoTransporteNombre { get; set; } = string.Empty;
+
+    public bool TrabajoEmpleado(int id) => EmpleadoCosechadoraId == id || EmpleadoTractorId == id ||
+        EmpleadoAlzadoraId == id || EmpleadoChoferId == id || EmpleadoRemeseroId == id || EmpleadoSupervisorId == id;
+
     public int OperadorId { get; set; }
     public string OperadorNombre { get; set; } = string.Empty;
     public string OperadorNucleoCodigo { get; set; } = string.Empty;
@@ -87,12 +101,22 @@ public class Remesa : IEntidad<int>, IDeOrganizacion
     public string ChoferNombre { get; set; } = string.Empty;
 
     public int VehiculoId { get; set; }
+    public TipoActivo TipoVehiculo { get; set; } = TipoActivo.Chuto;
     public string VehiculoPlaca { get; set; } = string.Empty;
+    // Columnas de origen de las asignaciones anteriores a la lista de remolques.
     public int? RemolqueId { get; set; }
     public string? RemolquePlaca { get; set; }
-    public string PlacasTransporteTexto => string.IsNullOrEmpty(RemolquePlaca)
-        ? $"Chuto {VehiculoPlaca}"
-        : $"Chuto {VehiculoPlaca} · Remolque {RemolquePlaca}";
+    public List<RemolqueRemesa> Remolques { get; set; } = [];
+    public bool TieneRemolque(int activoId) => Remolques.Any(r => r.ActivoId == activoId);
+    public string PlacasRemolques => string.Join(", ", Remolques.OrderBy(r => r.Posicion).Select(r => r.Placa));
+    public string VehiculoTexto => $"{(TipoVehiculo == TipoActivo.CamionRigido ? "Camión Rígido" : "Chuto")} {VehiculoPlaca}";
+    public string PlacasTransporteTexto
+    {
+        get
+        {
+            return Remolques.Count == 0 ? VehiculoTexto : $"{VehiculoTexto} · Remolques {PlacasRemolques}";
+        }
+    }
 
     public decimal? OdometroInicioKm { get; set; }
     public decimal? OdometroLlegadaKm { get; set; }
@@ -107,7 +131,8 @@ public class Remesa : IEntidad<int>, IDeOrganizacion
     public string OrdenCosecha { get; set; } = string.Empty;
     public string NumeroCarga { get; set; } = string.Empty;
     public Guid? VersionPesaje { get; set; }
-    public bool UsaBoletosPorUnidad => RemolqueId.HasValue && Boleto is null;
+    public bool PesajePorCarga { get; set; } = true;
+    public bool UsaBoletosPorUnidad => Boleto is null && (PesajePorCarga || Remolques.Count > 0);
     public string ReferenciaBoleto => VersionPesaje.HasValue ? $"Colecta {OrdenCosecha} · Carga {NumeroCarga}"
         : Boleto?.NumeroTexto ?? "—";
 
@@ -173,7 +198,7 @@ public class Remesa : IEntidad<int>, IDeOrganizacion
     };
 
     public string RecepcionTexto => Estado == EstadoRemesa.Confirmada && VersionPesaje.HasValue
-        ? "Pendiente de boleto del remolque"
+        ? "Boletos pendientes"
         : EstadoTexto;
 
     public string TipoCosechaTexto => TipoCosecha == TipoCosecha.Manual ? "Manual" : "Mecanizada";
@@ -191,6 +216,7 @@ public class Remesa : IEntidad<int>, IDeOrganizacion
     {
         var copia = (Remesa)MemberwiseClone();
         copia.Boleto = Boleto?.Clonar();
+        copia.Remolques = [.. Remolques];
         return copia;
     }
 }

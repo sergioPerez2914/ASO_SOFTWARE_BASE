@@ -6,40 +6,47 @@ using ASO.Desktop.Services;
 namespace ASO.Desktop.ViewModels;
 
 /// <summary>
-/// Captura de una recarga del stock de diésel. No hereda de la base genérica porque no edita
-/// una entidad existente: solo recoge los datos con los que el servicio construye y aplica la
-/// recarga (el tope de capacidad, si lo hubiera, lo valida <see cref="CombustibleService"/>).
-///
-/// No hay stock que elegir: la empresa no tiene cisternas, así que la recarga siempre entra al
-/// único stock general "Diesel", que este editor resuelve solo (lo busca o lo crea) — mismo
-/// criterio que <see cref="ValeCombustibleEditorViewModel"/>.
+/// Captura una entrada directa de gasoil y su destino.
 /// </summary>
 public sealed class RecargaEditorViewModel : CrudEditorViewModelBase
 {
-    public RecargaEditorViewModel(IStockCombustibleDataSource stockCombustible, IServicioDialogo dialogos, ISesionActual sesion)
+    public RecargaEditorViewModel(IStockCombustibleDataSource stockCombustible)
     {
-        Stock = stockCombustible.GetAll()
-            .FirstOrDefault(s => s.Nombre.Equals("Diesel", StringComparison.OrdinalIgnoreCase))
-            ?? stockCombustible.Add(new StockCombustible
-            {
-                Nombre = "Diesel",
-                CapacidadL = 0,
-                ExistenciaL = 0,
-                Activo = true
-            });
+        _tasaCosto = ReferenciaMonetaria.DeFecha(Fecha);
+        CuentaPorPagar.PropertyChanged += (_, _) => OnPropertyChanged(nameof(ReferenciaCostoTexto));
+        Destinos = stockCombustible.GetAll().Where(s => s.Activo && s.Producto == ProductoCombustible.Gasoil &&
+            s.Clase != ClaseStockCombustible.General).OrderBy(s => s.NombreVisible).ToList();
     }
 
     public override string Titulo => "Registrar recarga de diésel";
     public override double AnchoEditor => Ancho.Estandar;
+    public CompraDirectaEditorViewModel CuentaPorPagar { get; } = new();
+    private TasaBcvDia? _tasaCosto;
+    private decimal? Costo => decimal.TryParse(CostoTexto, out var costo) ? costo : null;
+    public CompraDirecta? Compra => CuentaPorPagar.Obtener(Costo ?? 0m);
+    public string ReferenciaCostoTexto => Costo is { } costo
+        ? Dinero.ConReferencia(costo, Moneda.USD, _tasaCosto?.Valor, _tasaCosto?.Fecha)
+        : string.Empty;
 
-    /// <summary>El único stock de destino posible; no hay nada que seleccionar.</summary>
-    public StockCombustible Stock { get; }
+    public IReadOnlyList<StockCombustible> Destinos { get; }
+    private StockCombustible? _stock;
+    public StockCombustible? Stock
+    {
+        get => _stock;
+        set { if (SetProperty(ref _stock, value)) OnPropertyChanged(nameof(EspacioTexto)); }
+    }
 
     private DateTime _fecha = DateTime.Today;
     public DateTime Fecha
     {
         get => _fecha;
-        set => SetProperty(ref _fecha, value);
+        set
+        {
+            if (!SetProperty(ref _fecha, value))
+                return;
+            _tasaCosto = ReferenciaMonetaria.DeFecha(value);
+            OnPropertyChanged(nameof(ReferenciaCostoTexto));
+        }
     }
 
     private string _litros = string.Empty;
@@ -53,7 +60,7 @@ public sealed class RecargaEditorViewModel : CrudEditorViewModelBase
     public string CostoTexto
     {
         get => _costo;
-        set => SetProperty(ref _costo, value);
+        set { if (SetProperty(ref _costo, value)) OnPropertyChanged(nameof(ReferenciaCostoTexto)); }
     }
 
     private string _proveedorNombre = string.Empty;
@@ -70,15 +77,20 @@ public sealed class RecargaEditorViewModel : CrudEditorViewModelBase
         set => SetProperty(ref _notas, value);
     }
 
-    public string EspacioTexto => Stock.CapacidadL > 0
-        ? $"Contiene {Stock.ExistenciaTexto}; admite {Stock.CapacidadL - Stock.ExistenciaL:N0} L más."
-        : $"Contiene {Stock.ExistenciaL:N0} L; sin tope de capacidad fijo.";
+    public string EspacioTexto => Stock is { TieneCapacidadFija: true } deposito
+        ? $"{deposito.ExistenciaTexto} · {deposito.EspacioTexto}"
+        : Stock?.ExistenciaTexto ?? string.Empty;
 
     protected override bool Validar(out string? error)
     {
-        if (!decimal.TryParse(LitrosTexto, out var litros) || litros <= 0)
+        if (Stock is null)
         {
-            error = "Los litros recibidos deben ser un número mayor que cero.";
+            error = "Selecciona el depósito o la presentación que recibe el gasoil.";
+            return false;
+        }
+        if (!decimal.TryParse(LitrosTexto, out var litros) || !CombustibleService.LitrosValidos(litros))
+        {
+            error = "Indica una cantidad positiva de litros con hasta dos decimales.";
             return false;
         }
 
@@ -88,19 +100,20 @@ public sealed class RecargaEditorViewModel : CrudEditorViewModelBase
             return false;
         }
 
-        error = null;
-        return true;
+        return CuentaPorPagar.Validar(Costo ?? 0m, out error);
     }
 
     /// <summary>Recarga lista para pasársela a <see cref="CombustibleService.RegistrarRecarga"/>.</summary>
     public RecargaCombustible ObtenerRecarga(int creadoPorId) => new()
     {
         Fecha = Fecha,
-        StockCombustibleId = Stock.Id,
-        StockCombustibleNombre = Stock.Nombre,
+        StockCombustibleId = Stock!.Id,
+        StockCombustibleNombre = Stock.NombreVisible,
         Litros = decimal.TryParse(LitrosTexto, out var litros) ? litros : 0m,
-        CostoTotal = decimal.TryParse(CostoTexto, out var costo) ? costo : null,
-        ProveedorNombre = ProveedorNombre.Trim(),
+        CostoTotal = Costo,
+        MonedaImporte = Costo is null ? null : Moneda.USD,
+        ProveedorNombre = CuentaPorPagar.CreaCuenta ? CuentaPorPagar.ProveedorSeleccionado!.Nombre :
+            CuentaPorPagar.VinculaCuenta ? CuentaPorPagar.FacturaSeleccionada!.ProveedorNombre : ProveedorNombre.Trim(),
         Notas = Notas.Trim(),
         CreadoPorId = creadoPorId,
         FechaCreacion = DateTime.Now

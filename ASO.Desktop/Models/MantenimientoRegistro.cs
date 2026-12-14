@@ -21,6 +21,18 @@ public class MantenimientoRegistro : IEntidad<int>, IDeOrganizacion
     /// <summary>Nucleo (organizacion) duenno de la fila; lo estampa AsoDbContext.SaveChanges.</summary>
     public int OrganizacionId { get; set; }
 
+    public Moneda? MonedaImporte { get; set; }
+    public decimal? TasaBcvReferencia { get; set; }
+    public DateOnly? FechaBcvReferencia { get; set; }
+    public int? FacturaProveedorId { get; set; }
+    public int? EmpleadoId { get; set; }
+    public bool EsExterno { get; set; }
+    public bool PagoDirecto { get; set; }
+    public string ModalidadTexto => EsExterno ? "Externo" : EmpleadoId.HasValue ? "Interno" : "Histórico";
+
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public string EstadoPagoTexto { get; set; } = string.Empty;
+
     public int Id { get; set; }
 
     public int ActivoId { get; set; }
@@ -34,14 +46,11 @@ public class MantenimientoRegistro : IEntidad<int>, IDeOrganizacion
     /// <summary>Lectura del instrumento al momento del trabajo: horas (máquinas) o km (transporte).</summary>
     public decimal? LecturaUso { get; set; }
 
-    // TODO Inventario: cada línea pasará a ser una salida de inventario cuando exista el módulo.
     public string RepuestosUsados { get; set; } = string.Empty;
 
-    // TODO Finanzas/Inventario: los costos saldrán de las salidas valoradas, no de captura manual.
     public decimal? CostoRepuestos { get; set; }
     public decimal? CostoManoObra { get; set; }
 
-    // TODO Nómina: pasará a EmpleadoId cuando exista el padrón de taller.
     public string RealizadoPor { get; set; } = string.Empty;
 
     /// <summary>Remesa vinculada (opcional). Al registrarla se publica el evento en su seguimiento.</summary>
@@ -57,7 +66,7 @@ public class MantenimientoRegistro : IEntidad<int>, IDeOrganizacion
 
     public string CostoTotalTexto => CostoRepuestos is null && CostoManoObra is null
         ? "—"
-        : CostoTotal.ToString("N2");
+        : Dinero.ConReferencia(CostoTotal, MonedaImporte, TasaBcvReferencia, FechaBcvReferencia);
 
     public string RemesaTexto => RemesaId is { } id ? $"Nº {id}" : "—";
 }

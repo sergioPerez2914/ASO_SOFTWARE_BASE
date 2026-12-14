@@ -1,5 +1,4 @@
 using System;
-using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows.Input;
 using ASO.Desktop.Configuration;
@@ -9,23 +8,10 @@ using ASO.Desktop.Services;
 
 namespace ASO.Desktop.ViewModels;
 
-/// <summary>
-/// Inventario · Combustible: los vales despachados y, en pestañas aparte, el catálogo de
-/// lubricantes y el historial de diésel recibido por Compras. No hay tarjetas de "cisterna" en
-/// esta pestaña: la empresa no tiene tanques físicos que medir — ese indicador vive ahora en la
-/// pestaña "Combustible" (<see cref="CombustibleRecibidoViewModel"/>), sin barra de capacidad.
-///
-/// Las reglas de los vales viven en <see cref="CombustibleService"/>; aquí solo se pide la acción
-/// y se refleja el resultado. Lubricantes es un padrón CRUD simple colgado al bulto
-/// (<see cref="LubricantesCrudViewModel"/>), mismo patrón que la pestaña "Salidas" de
-/// <see cref="RepuestosViewModel"/> — no justifica un submódulo nuevo. Combustible (la pestaña) es
-/// de solo lectura: no hay nada que dar de alta, todo nace de una recepción de mercancía
-/// confirmada.
-/// </summary>
+/// <summary>Vales, existencias e historial de movimientos de combustible.</summary>
 public sealed class CombustibleViewModel : PantallaCrudViewModel<ValeCombustible, int>
 {
     public const string VistaVales = "Vales";
-    public const string VistaLubricantes = "Lubricantes";
     public const string VistaCombustibleRecibido = "CombustibleRecibido";
 
     private const string FiltroTodos = "Todos";
@@ -36,6 +22,7 @@ public sealed class CombustibleViewModel : PantallaCrudViewModel<ValeCombustible
     private readonly SolicitudesDeCambio _solicitudes;
     private readonly ISesionActual _sesionActual;
     private readonly CombustibleService _servicio;
+    private readonly BancoService _banco;
 
     private string _filtroEstado = FiltroTodos;
 
@@ -56,14 +43,13 @@ public sealed class CombustibleViewModel : PantallaCrudViewModel<ValeCombustible
         _solicitudes = new SolicitudesDeCambio(sesion, dialogos);
         _sesionActual = sesion;
         _stockCombustible = DataSourceFactory.CrearStockCombustible();
+        _banco = new BancoService(DataSourceFactory.CrearMovimientosBanco(), DataSourceFactory.CrearCuentasBancarias(), sesion);
 
         _servicio = new CombustibleService(
-            vales, _stockCombustible, DataSourceFactory.CrearRecargasCombustible(), DataSourceFactory.CrearActivosFlota(), sesion);
+            vales, _stockCombustible, DataSourceFactory.CrearRecargasCombustible(), _banco, sesion);
 
-        Lubricantes = new LubricantesCrudViewModel(
-            DataSourceFactory.CrearLubricantes(), DataSourceFactory.CrearMarcasLubricante(), dialogos, sesion);
-
-        CombustibleRecibido = new CombustibleRecibidoViewModel(_stockCombustible, DataSourceFactory.CrearRecepcionesMercancia());
+        CombustibleRecibido = new CombustibleRecibidoViewModel(_stockCombustible,
+            DataSourceFactory.CrearRecepcionesMercancia(), Items, _servicio, dialogos);
 
         CambiarVistaCommand = new RelayCommand<string>(vista => VistaActual = vista);
 
@@ -74,7 +60,8 @@ public sealed class CombustibleViewModel : PantallaCrudViewModel<ValeCombustible
         });
 
         ConfirmarCommand = new RelayCommand(Confirmar,
-            () => SelectedItem is { } v && _servicio.PuedeConfirmar(v) && _sesionActual.Puede("Combustible.Confirmar"));
+            () => SelectedItem is { } v && _servicio.PuedeConfirmar(v));
+        VerDetalleCompraCommand = new RelayCommand(VerDetalleCompra, () => SelectedItem is { EsCompraEnRuta: true });
 
         // Anular un vale y recargar el stock son de administrador; el remesero las solicita.
         AnularCommand = new RelayCommand(Anular,
@@ -89,12 +76,9 @@ public sealed class CombustibleViewModel : PantallaCrudViewModel<ValeCombustible
     public ICommand CambiarVistaCommand { get; }
     public ICommand CambiarFiltroEstadoCommand { get; }
     public ICommand ConfirmarCommand { get; }
+    public ICommand VerDetalleCompraCommand { get; }
     public ICommand AnularCommand { get; }
     public ICommand RegistrarRecargaCommand { get; }
-
-    /// <summary>Pestaña "Lubricantes": catálogo propio (Marca + Tipo + Grado), colgado dentro de
-    /// esta pantalla en vez de un submódulo nuevo — ver <see cref="LubricantesCrudViewModel"/>.</summary>
-    public LubricantesCrudViewModel Lubricantes { get; }
 
     /// <summary>Pestaña "Combustible": cuánto diésel tiene la empresa y el historial de litros
     /// recibidos por Compras — ver <see cref="CombustibleRecibidoViewModel"/>.</summary>
@@ -118,19 +102,12 @@ public sealed class CombustibleViewModel : PantallaCrudViewModel<ValeCombustible
     }
 
     public bool MostrarVales => VistaActual == VistaVales;
-    public bool MostrarLubricantes => VistaActual == VistaLubricantes;
     public bool MostrarCombustibleRecibido => VistaActual == VistaCombustibleRecibido;
 
     public bool EsVales
     {
         get => MostrarVales;
         set { if (value) VistaActual = VistaVales; }
-    }
-
-    public bool EsLubricantes
-    {
-        get => MostrarLubricantes;
-        set { if (value) VistaActual = VistaLubricantes; }
     }
 
     public bool EsCombustibleRecibido
@@ -161,7 +138,8 @@ public sealed class CombustibleViewModel : PantallaCrudViewModel<ValeCombustible
     protected override bool CoincideBusqueda(ValeCombustible item, string texto) =>
         item.ActivoCodigo.Contains(texto, StringComparison.OrdinalIgnoreCase)
         || item.ActivoEtiqueta.Contains(texto, StringComparison.OrdinalIgnoreCase)
-        || item.StockCombustibleNombre.Contains(texto, StringComparison.OrdinalIgnoreCase)
+        || item.OrigenTexto.Contains(texto, StringComparison.OrdinalIgnoreCase)
+        || item.ComprobanteCompra.Contains(texto, StringComparison.OrdinalIgnoreCase)
         || item.ResponsableNombre.Contains(texto, StringComparison.OrdinalIgnoreCase);
 
     protected override bool PasaFiltroExtra(ValeCombustible item) => _filtroEstado switch
@@ -186,7 +164,16 @@ public sealed class CombustibleViewModel : PantallaCrudViewModel<ValeCombustible
     };
 
     protected override CrudEditorViewModelBase<ValeCombustible> CrearEditor(ValeCombustible item) =>
-        new ValeCombustibleEditorViewModel(item, _stockCombustible, DataSourceFactory.CrearActivosFlota(), _dialogos, _sesionActual);
+        new ValeCombustibleEditorViewModel(item, _stockCombustible, DataSourceFactory.CrearActivosFlota());
+
+    protected override void Editar() => OperarSobreBorrador(base.Editar);
+    protected override void Eliminar() => OperarSobreBorrador(base.Eliminar);
+
+    private void OperarSobreBorrador(Action operacion)
+    {
+        try { operacion(); }
+        catch (InvalidOperationException ex) { _dialogos.Informar("Vale de combustible", ex.Message); }
+    }
 
     // --- Transiciones ---
 
@@ -195,7 +182,32 @@ public sealed class CombustibleViewModel : PantallaCrudViewModel<ValeCombustible
         if (SelectedItem is not { } vale)
             return;
 
-        Aplicar(() => _servicio.Confirmar(vale));
+        if (!vale.EsCompraEnRuta)
+        {
+            Aplicar(() => _servicio.Confirmar(vale));
+            return;
+        }
+
+        if (!CombustibleService.EstaCompleto(vale, out var faltantes) || vale.TotalCompraUsd is not { } total)
+        {
+            _dialogos.Informar("Completa el vale", $"Antes de confirmar, edita el vale e indica {faltantes}.");
+            return;
+        }
+
+        var editor = new AsientoBancoEditorViewModel("Registrar pago del combustible",
+            $"Vale Nº {vale.Id} · {vale.EstacionServicio} · {vale.LitrosTexto}",
+            total, Moneda.USD, false, _banco.CuentasActivas(), _dialogos, "Confirmar vale y pago",
+            fechaInicial: vale.Fecha, comprobanteInicial: vale.ComprobanteCompra, requiereComprobante: true, elegirCuenta: true);
+        if (_dialogos.MostrarEditor(editor))
+            Aplicar(() => _servicio.Confirmar(vale, editor.Resultado));
+    }
+
+    private void VerDetalleCompra()
+    {
+        if (SelectedItem is not { EsCompraEnRuta: true } vale)
+            return;
+        var pago = _banco.ObtenerAsiento(OrigenMovimiento.ValeCompraCombustible, vale.Id, incluirAnulados: true);
+        _dialogos.MostrarEditor(new DetalleValeCompraEnRutaViewModel(vale, pago));
     }
 
     private void Anular()
@@ -213,9 +225,11 @@ public sealed class CombustibleViewModel : PantallaCrudViewModel<ValeCombustible
 
         var editor = new MotivoEditorViewModel(
             $"Anular vale Nº {vale.Id}",
-            $"{vale.ActivoEtiqueta} — {vale.LitrosTexto} desde {vale.StockCombustibleNombre}",
+            $"{vale.ActivoEtiqueta} · {vale.LitrosTexto} · {vale.OrigenTexto}",
             "Motivo de la anulación",
-            "Indique el motivo de la anulación.");
+            vale.EsCompraEnRuta && vale.Estado == EstadoVale.Confirmado
+                ? "Indica el motivo para anular el vale y su asiento de Banco."
+                : "Indique el motivo de la anulación.");
 
         if (!_dialogos.MostrarEditor(editor))
             return;
@@ -232,13 +246,13 @@ public sealed class CombustibleViewModel : PantallaCrudViewModel<ValeCombustible
             return;
         }
 
-        var editor = new RecargaEditorViewModel(_stockCombustible, _dialogos, _sesionActual);
+        var editor = new RecargaEditorViewModel(_stockCombustible);
         if (!_dialogos.MostrarEditor(editor))
             return;
 
         try
         {
-            _servicio.RegistrarRecarga(editor.ObtenerRecarga(_sesionActual.UsuarioActual?.Id ?? 0));
+            _servicio.RegistrarRecarga(editor.ObtenerRecarga(_sesionActual.UsuarioActual?.Id ?? 0), editor.Compra);
         }
         catch (InvalidOperationException ex)
         {
@@ -273,14 +287,11 @@ public sealed class CombustibleViewModel : PantallaCrudViewModel<ValeCombustible
         }
     }
 
-    /// <summary>Relee los vales y, además, el rendimiento, el catálogo de lubricantes y el
-    /// historial de diésel recibido (una recepción de mercancía puede haber sumado a cualquiera
-    /// de sus existencias).</summary>
+    /// <summary>Relee los vales, existencias y movimientos.</summary>
     public override void Recargar()
     {
         base.Recargar();
 
-        Lubricantes.Recargar();
         CombustibleRecibido.Recargar();
     }
 }

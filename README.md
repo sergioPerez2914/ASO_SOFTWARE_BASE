@@ -34,6 +34,19 @@ Si en cambio quieres apuntar a un SQL Server real (compartido o remoto) en vez d
 local, copia `ASO.Desktop/appsettings.local.example.json` como `appsettings.local.json` y pon ahí
 tu cadena de conexión — no se sube al repo, así que cada quien puede tener la suya.
 
+## Bitácora y respaldos en una instalación local
+
+- **Administración → Bitácora** muestra los cambios del núcleo activo al Administrador de núcleo y al Desarrollador. Registra las escrituras desde que se actualiza el esquema.
+- **Administración → Respaldos** permite al Desarrollador generar una copia completa de LocalDB y consultar el historial. Por defecto, las últimas 14 copias verificadas quedan en `%LocalAppData%\ASO\Respaldos`. La clave `Respaldos:Carpeta` de `%LocalAppData%\ASO\appsettings.local.json` permite cambiar el destino. Usa una carpeta privada accesible por la cuenta de Windows propietaria de LocalDB.
+- En la PC del cliente, abre ASO con esa cuenta de Windows para inicializar LocalDB y actualizar el esquema. Comprueba primero **Respaldar ahora**. Después ejecuta el siguiente script desde la misma cuenta para registrar la tarea diaria de las 18:00. Windows solicitará su contraseña y podrá ejecutar la tarea con ASO y la sesión de Windows cerrados. La tarea se repone al encender el equipo si se perdió la hora.
+
+  ```powershell
+  .\scripts\Registrar-RespaldoDiario.ps1
+  ```
+
+- Ejecuta la tarea una vez desde el Programador de tareas y confirma el resultado en la aplicación. Si falla antes de poder escribir el historial, revisa `%LocalAppData%\ASO\respaldos.log` y el resultado de la tarea. Si cambia la contraseña de Windows, registra nuevamente la tarea. El comando `ASO.Desktop.exe --respaldar` devuelve 0 tras verificar la copia o encontrar la programada de hoy, 1 ante un fallo y 2 si ya hay otra en curso.
+- En SQL Server Management Studio, restaura el primer `.bak` con un **nombre nuevo** y reubica sus archivos a rutas de prueba. Comprueba allí registros conocidos del cliente. Conserva una copia protegida fuera de la PC. El respaldo se restaura en SQL Server y sirve como origen para una futura importación a PostgreSQL.
+
 ## Publicar una versión (Velopack)
 
 El instalador y las actualizaciones automáticas van con [Velopack](https://velopack.io)

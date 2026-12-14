@@ -19,17 +19,14 @@ public sealed class InventarioService
 {
     private readonly ISalidaInventarioDataSource _salidas;
     private readonly IInventoryDataSource _articulos;
-    private readonly IMantenimientoRegistroDataSource _mantenimientos;
     private readonly ISesionActual _sesion;
 
     public InventarioService(ISalidaInventarioDataSource salidas,
                              IInventoryDataSource articulos,
-                             IMantenimientoRegistroDataSource mantenimientos,
                              ISesionActual sesion)
     {
         _salidas = salidas;
         _articulos = articulos;
-        _mantenimientos = mantenimientos;
         _sesion = sesion;
     }
 
@@ -67,6 +64,42 @@ public sealed class InventarioService
 
     // --- Transiciones ---
 
+    public bool PuedeRegistrarAjuste => _sesion.Puede(Permisos.Inventario.RegistrarAjuste);
+
+    public static bool ValidarAjuste(decimal cantidad, string motivo, decimal? costo, out string? error)
+    {
+        if (cantidad <= 0 || cantidad >= 10_000_000_000_000_000m || cantidad != Dinero.Redondear(cantidad))
+            error = "Indica una cantidad positiva con hasta dos decimales.";
+        else if (string.IsNullOrWhiteSpace(motivo) || motivo.Trim().Length > 500)
+            error = "Indica el motivo del ingreso, hasta 500 caracteres.";
+        else if (costo is { } valor && (valor < 0 || valor >= 10_000_000_000_000_000m ||
+                 valor != Dinero.Redondear(valor)))
+            error = "Indica un costo en USD no negativo con hasta dos decimales.";
+        else
+            error = null;
+        return error is null;
+    }
+
+    public EntradaAlmacen RegistrarAjuste(string codigo, decimal cantidad, string motivo, decimal? costo)
+    {
+        if (!PuedeRegistrarAjuste || _sesion.UsuarioActual is not { } usuario)
+            throw new InvalidOperationException("No tienes permiso para registrar ingresos por ajuste.");
+        if (!ValidarAjuste(cantidad, motivo, costo, out var error))
+            throw new InvalidOperationException(error);
+
+        return _articulos.RegistrarAjuste(new EntradaAlmacen
+        {
+            Origen = OrigenEntradaAlmacen.Ajuste,
+            ArticuloCodigo = codigo,
+            Cantidad = cantidad,
+            Motivo = motivo.Trim(),
+            CostoUnitario = costo,
+            MonedaCosto = costo.HasValue ? Moneda.USD : null,
+            RegistradoPorId = usuario.Id,
+            RegistradoPor = usuario.NombreCompleto
+        });
+    }
+
     /// <summary>
     /// Confirma la salida: a partir de aquí es inmutable y el stock ya está descontado.
     /// </summary>
@@ -85,40 +118,13 @@ public sealed class InventarioService
         if (!EstaCompleta(salida, out var faltantes))
             throw new InvalidOperationException($"Faltan datos para confirmar la salida: {faltantes}.");
 
-        var articulo = _articulos.GetById(salida.ArticuloCodigo)
-            ?? throw new InvalidOperationException(
-                $"El artículo {salida.ArticuloCodigo} ya no existe en el catálogo de inventario.");
-
-        if (articulo.StockActual < salida.Cantidad && !forzarStock)
-            throw new InvalidOperationException(
-                $"Existencia insuficiente de {articulo.Nombre}: quedan {articulo.StockActual:N2} {articulo.Unidad} " +
-                $"y se piden {salida.Cantidad:N2}. Solo un administrador puede autorizar la salida.");
-
         // Autorización de excepción: forzar la salida bajo stock insuficiente es un permiso
         // aparte, no algo que cualquiera con permiso de confirmar salidas pueda decidir solo.
         if (forzarStock && !_sesion.Puede(Permisos.Inventario.OverrideStock))
             throw new InvalidOperationException(
                 "No tienes permiso para forzar una salida por debajo del stock disponible.");
 
-        // Efecto 1: descontar la existencia.
-        var actualizado = articulo.Clonar();
-        actualizado.StockActual -= salida.Cantidad;
-        _articulos.Update(actualizado);
-
-        // Efecto 2: fijar el valor del documento con el costo del día.
-        var copia = salida.Clonar();
-        copia.CostoUnitario = articulo.CostoUnitario;
-        copia.Unidad = articulo.Unidad;
-        copia.ArticuloNombre = articulo.Nombre;
-        copia.Estado = EstadoSalida.Confirmada;
-        copia.FechaConfirmacion = DateTime.Now;
-        copia.StockForzado = forzarStock && articulo.StockActual < salida.Cantidad;
-        _salidas.Update(copia);
-
-        // Efecto 3: revalorizar el mantenimiento al que se imputó.
-        RecalcularMantenimiento(copia.MantenimientoId);
-
-        return copia;
+        return _salidas.Confirmar(salida.Id, forzarStock);
     }
 
     /// <summary>
@@ -136,54 +142,11 @@ public sealed class InventarioService
         if (string.IsNullOrWhiteSpace(motivo))
             throw new InvalidOperationException("Indique el motivo de la anulación.");
 
-        if (salida.Estado == EstadoSalida.Confirmada
-            && _articulos.GetById(salida.ArticuloCodigo) is { } articulo)
-        {
-            var repuesto = articulo.Clonar();
-            repuesto.StockActual += salida.Cantidad;
-            _articulos.Update(repuesto);
-        }
-
-        var copia = salida.Clonar();
-        copia.Estado = EstadoSalida.Anulada;
-        copia.MotivoAnulacion = motivo.Trim();
-        copia.FechaAnulacion = DateTime.Now;
-        _salidas.Update(copia);
-
-        RecalcularMantenimiento(copia.MantenimientoId);
-
-        return copia;
-    }
-
-    /// <summary>
-    /// Deja el costo de repuestos del mantenimiento igual a la suma de sus salidas confirmadas.
-    ///
-    /// Resuelve el TODO de <see cref="MantenimientoRegistro"/>: el registro de taller sigue
-    /// siendo inmutable desde la UI; es el sistema el que deriva su costo de las salidas
-    /// valoradas, no una cifra que alguien teclea.
-    /// </summary>
-    private void RecalcularMantenimiento(int? mantenimientoId)
-    {
-        if (mantenimientoId is not { } id)
-            return;
-
-        if (_mantenimientos.GetById(id) is not { } registro)
-            return;
-
-        var confirmadas = _salidas.GetByMantenimiento(id)
-            .Where(s => s.Estado == EstadoSalida.Confirmada)
-            .ToList();
-
-        registro.CostoRepuestos = confirmadas.Count == 0 ? null : confirmadas.Sum(s => s.CostoTotal);
-        registro.RepuestosUsados = string.Join(Environment.NewLine,
-            confirmadas.Select(s => $"{s.ArticuloNombre} × {s.Cantidad:N2} {s.Unidad}"));
-
-        _mantenimientos.Update(registro);
+        return _salidas.Anular(salida.Id, motivo.Trim());
     }
 
     /// <summary>Costo de repuestos ya valorizado que carga un activo (para su hoja de vida).</summary>
-    public decimal CostoRepuestosDeActivo(int activoId) =>
-        _salidas.GetByActivo(activoId)
-            .Where(s => s.Estado == EstadoSalida.Confirmada)
-            .Sum(s => s.CostoTotal);
+    public string CostoRepuestosDeActivo(int activoId) =>
+        Dinero.Totales(_salidas.GetByActivo(activoId).Where(s => s.Estado == EstadoSalida.Confirmada),
+            s => s.CostoTotal, s => s.MonedaCosto);
 }

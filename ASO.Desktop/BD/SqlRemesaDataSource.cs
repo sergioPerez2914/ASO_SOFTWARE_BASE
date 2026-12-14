@@ -8,6 +8,18 @@ namespace ASO.Desktop.BD;
 
 public class SqlRemesaDataSource : SqlCrudDataSource<Remesa, int>, IRemesaDataSource
 {
+    public override IEnumerable<Remesa> GetAll()
+    {
+        using var db = new AsoDbContext();
+        return db.Remesas.AsNoTracking().Include(r => r.Remolques).ToList();
+    }
+
+    public override Remesa? GetById(int id)
+    {
+        using var db = new AsoDbContext();
+        return db.Remesas.AsNoTracking().Include(r => r.Remolques).SingleOrDefault(r => r.Id == id);
+    }
+
     public override Remesa Add(Remesa item)
     {
         try
@@ -15,7 +27,10 @@ public class SqlRemesaDataSource : SqlCrudDataSource<Remesa, int>, IRemesaDataSo
             using var db = new AsoDbContext();
             using var transaccion = db.Database.BeginTransaction(IsolationLevel.RepeatableRead);
             if (item.Estado == EstadoRemesa.Borrador)
+            {
+                ValidarRemolques(db, item);
                 ProcesarLecturas(db, item, LecturasRemesa.InicialesDe(item), finales: false, avanzar: false);
+            }
             db.Remesas.Add(item);
             db.SaveChanges();
             transaccion.Commit();
@@ -28,7 +43,7 @@ public class SqlRemesaDataSource : SqlCrudDataSource<Remesa, int>, IRemesaDataSo
     }
 
     public IEnumerable<Remesa> ObtenerPorVehiculo(int activoId) =>
-        Consultar(q => q.Where(r => r.VehiculoId == activoId &&
+        Consultar(q => q.Include(r => r.Remolques).Where(r => r.VehiculoId == activoId &&
             (r.Estado == EstadoRemesa.Confirmada || r.Estado == EstadoRemesa.Recibida)));
 
     public IEnumerable<Remesa> ObtenerPorMaquina(int activoId) =>
@@ -36,7 +51,8 @@ public class SqlRemesaDataSource : SqlCrudDataSource<Remesa, int>, IRemesaDataSo
             (r.Estado == EstadoRemesa.Confirmada || r.Estado == EstadoRemesa.Recibida)));
 
     public IEnumerable<Remesa> ObtenerRecorridosPorRemolque(int remolqueId) =>
-        Consultar(q => q.Where(r => r.RemolqueId == remolqueId && r.Estado == EstadoRemesa.Recibida &&
+        Consultar(q => q.Include(r => r.Remolques).Where(r => r.Remolques.Any(a => a.ActivoId == remolqueId) &&
+            r.Estado == EstadoRemesa.Recibida &&
             r.LlegadaCentral != null && (r.DistanciaBoletoKm > 0 ||
                 (r.OdometroInicioKm >= 0 && r.OdometroLlegadaKm > r.OdometroInicioKm))));
 
@@ -44,17 +60,17 @@ public class SqlRemesaDataSource : SqlCrudDataSource<Remesa, int>, IRemesaDataSo
     {
         using var db = new AsoDbContext();
         return db.BoletosPesaje.AsNoTracking().Where(b => b.RemesaId == remesaId)
-            .OrderBy(b => b.Unidad).ToList();
+            .OrderBy(b => b.Posicion).ThenBy(b => b.Unidad).ToList();
     }
 
-    public byte[]? ObtenerFotoBoleto(int remesaId, UnidadBoletoPesaje unidad)
+    public byte[]? ObtenerFotoBoleto(int remesaId, UnidadPesaje unidad)
     {
         using var db = new AsoDbContext();
-        return db.FotosBoletosPesaje.Where(f => f.RemesaId == remesaId && f.Unidad == unidad)
+        return db.FotosBoletosPesaje.Where(f => f.RemesaId == remesaId && f.Unidad == unidad.Tipo && f.Posicion == unidad.Posicion)
             .Select(f => f.Contenido).SingleOrDefault();
     }
 
-    public void GuardarFotoBoleto(int remesaId, UnidadBoletoPesaje unidad, byte[] contenido)
+    public void GuardarFotoBoleto(int remesaId, UnidadPesaje unidad, byte[] contenido)
     {
         try
         {
@@ -62,12 +78,16 @@ public class SqlRemesaDataSource : SqlCrudDataSource<Remesa, int>, IRemesaDataSo
             using var transaccion = db.Database.BeginTransaction();
             var filas = db.Remesas.Where(r => r.Id == remesaId && r.Estado == EstadoRemesa.Recibida)
                 .ExecuteUpdate(c => c.SetProperty(r => r.Estado, r => r.Estado));
-            if (filas == 0 || !db.BoletosPesaje.Any(b => b.RemesaId == remesaId && b.Unidad == unidad))
+            if (filas == 0 || !db.BoletosPesaje.Any(b => b.RemesaId == remesaId && b.Unidad == unidad.Tipo && b.Posicion == unidad.Posicion))
                 throw new InvalidOperationException("El boleto debe estar registrado en una remesa recibida.");
 
-            var foto = db.FotosBoletosPesaje.SingleOrDefault(f => f.RemesaId == remesaId && f.Unidad == unidad);
+            var foto = db.FotosBoletosPesaje.SingleOrDefault(f => f.RemesaId == remesaId &&
+                f.Unidad == unidad.Tipo && f.Posicion == unidad.Posicion);
             if (foto is null)
-                db.FotosBoletosPesaje.Add(new FotoBoletoPesaje { RemesaId = remesaId, Unidad = unidad, Contenido = contenido });
+                db.FotosBoletosPesaje.Add(new FotoBoletoPesaje
+                {
+                    RemesaId = remesaId, Unidad = unidad.Tipo, Posicion = unidad.Posicion, Contenido = contenido
+                });
             else
                 foto.Contenido = contenido;
 
@@ -80,20 +100,22 @@ public class SqlRemesaDataSource : SqlCrudDataSource<Remesa, int>, IRemesaDataSo
         }
     }
 
-    public void GuardarOperacion(Remesa original, Remesa actualizada, decimal? odometro = null,
+    public void GuardarOperacion(Remesa original, Remesa actualizada,
         EventoOperacion? evento = null, BoletoPesaje? boletoPesaje = null)
     {
         try
         {
             using var db = new AsoDbContext();
             var esBorrador = actualizada.Estado == EstadoRemesa.Borrador;
-            using var transaccion = db.Database.BeginTransaction(esBorrador
+            var esConfirmacion = original.Estado == EstadoRemesa.Borrador && actualizada.Estado == EstadoRemesa.Confirmada;
+            using var transaccion = db.Database.BeginTransaction(esBorrador || esConfirmacion
                 ? IsolationLevel.RepeatableRead : IsolationLevel.ReadCommitted);
             // El UPDATE toma el bloqueo de escritura y comprueba la versión operativa del documento
             // antes de tocar el instrumento o el boleto en la misma transacción.
             var filas = db.Remesas.Where(r => r.Id == original.Id && r.Estado == original.Estado
                 && r.FacturaClienteId == original.FacturaClienteId && r.VehiculoId == original.VehiculoId
-                && r.RemolqueId == original.RemolqueId && r.RemolquePlaca == original.RemolquePlaca
+                && r.TipoVehiculo == original.TipoVehiculo && r.VehiculoPlaca == original.VehiculoPlaca
+                && r.PesajePorCarga == original.PesajePorCarga
                 && r.TipoCosecha == original.TipoCosecha
                 && r.CosechadoraId == original.CosechadoraId && r.TractorId == original.TractorId
                 && r.CosechadoraCodigo == original.CosechadoraCodigo && r.TractorCodigo == original.TractorCodigo
@@ -109,30 +131,58 @@ public class SqlRemesaDataSource : SqlCrudDataSource<Remesa, int>, IRemesaDataSo
                 && r.NucleoCorteCodigo == original.NucleoCorteCodigo
                 && r.NucleoAlzaEmpujeCodigo == original.NucleoAlzaEmpujeCodigo
                 && r.NucleoTransporteCodigo == original.NucleoTransporteCodigo
+                && r.EmpleadoCosechadoraId == original.EmpleadoCosechadoraId && r.OperadorNombre == original.OperadorNombre
+                && r.EmpleadoTractorId == original.EmpleadoTractorId && r.TractoristaNombre == original.TractoristaNombre
+                && r.EmpleadoAlzadoraId == original.EmpleadoAlzadoraId && r.OperadorAlzadoraNombre == original.OperadorAlzadoraNombre
+                && r.EmpleadoChoferId == original.EmpleadoChoferId && r.ChoferNombre == original.ChoferNombre
+                && r.EmpleadoRemeseroId == original.EmpleadoRemeseroId && r.RemeseroNombre == original.RemeseroNombre
+                && r.EmpleadoSupervisorId == original.EmpleadoSupervisorId && r.SupervisorNombre == original.SupervisorNombre
+                && r.VehiculoPlaca == original.VehiculoPlaca && r.TipoVehiculo == original.TipoVehiculo
+                && r.CosechadoraCodigo == original.CosechadoraCodigo && r.TractorCodigo == original.TractorCodigo
+                && r.AlzadoraCodigo == original.AlzadoraCodigo
                 && r.InicioCarga == original.InicioCarga && r.FinCarga == original.FinCarga
-                && r.OdometroInicioKm == original.OdometroInicioKm && r.OdometroLlegadaKm == original.OdometroLlegadaKm)
+                && r.OdometroInicioKm == original.OdometroInicioKm && r.OdometroLlegadaKm == original.OdometroLlegadaKm
+                && r.HorometroInicioCosechadora == original.HorometroInicioCosechadora && r.HorometroFinCosechadora == original.HorometroFinCosechadora
+                && r.HorometroInicioTractor == original.HorometroInicioTractor && r.HorometroFinTractor == original.HorometroFinTractor
+                && r.HorometroInicioAlzadora == original.HorometroInicioAlzadora && r.HorometroFinAlzadora == original.HorometroFinAlzadora)
                 .ExecuteUpdate(c => c.SetProperty(r => r.Estado, r => r.Estado));
             if (filas == 0)
                 throw new InvalidOperationException("La remesa cambió mientras estaba abierta. Actualice el listado y vuelva a intentarlo.");
+
+            var asignaciones = db.Set<RemolqueRemesa>().Where(r => r.RemesaId == original.Id);
+            if (!CoincidenRemolques(asignaciones.AsNoTracking().ToList(), original.Remolques))
+                throw new InvalidOperationException("Los remolques de la remesa cambiaron. Actualice el listado y vuelva a intentarlo.");
+
+            if (esBorrador || esConfirmacion)
+                ValidarRemolques(db, actualizada);
 
             if (esBorrador)
             {
                 ProcesarLecturas(db, actualizada, LecturasRemesa.InicialesDe(actualizada), finales: false, avanzar: false);
             }
-            else if (original.Estado == EstadoRemesa.Borrador && actualizada.Estado == EstadoRemesa.Confirmada)
+            else if (esConfirmacion)
             {
-                var iniciales = LecturasRemesa.InicialesDe(actualizada) with { Chuto = odometro };
-                ProcesarLecturas(db, actualizada, iniciales, finales: false, avanzar: true);
+                ProcesarLecturas(db, actualizada, LecturasRemesa.InicialesDe(actualizada), finales: false, avanzar: true);
             }
             else if (original.Estado == EstadoRemesa.Confirmada && actualizada.Estado == EstadoRemesa.Recibida)
             {
-                var inicialHistorica = original.OdometroInicioKm is null ? actualizada.OdometroInicioKm : null;
-                var finales = new LecturasRemesa(odometro, actualizada.HorometroFinCosechadora,
-                    actualizada.HorometroFinTractor, actualizada.HorometroFinAlzadora, inicialHistorica);
-                ProcesarLecturas(db, actualizada, finales, finales: true, avanzar: true);
+                var finales = new LecturasRemesa(actualizada.OdometroLlegadaKm, actualizada.HorometroFinCosechadora,
+                    actualizada.HorometroFinTractor, actualizada.HorometroFinAlzadora);
+                ProcesarLecturas(db, actualizada, finales, finales: true, avanzar: true, original);
             }
 
-            db.Remesas.Update(actualizada);
+            if (!CoincidenRemolques(original.Remolques, actualizada.Remolques))
+            {
+                asignaciones.ExecuteDelete();
+                db.Set<RemolqueRemesa>().AddRange(actualizada.Remolques.Select(r => new RemolqueRemesa
+                {
+                    RemesaId = actualizada.Id, ActivoId = r.ActivoId, Posicion = r.Posicion, Placa = r.Placa
+                }));
+            }
+
+            var cabecera = actualizada.Clonar();
+            cabecera.Remolques = [];
+            db.Remesas.Update(cabecera);
             if (boletoPesaje is not null)
             {
                 boletoPesaje.RemesaId = actualizada.Id;
@@ -152,34 +202,54 @@ public class SqlRemesaDataSource : SqlCrudDataSource<Remesa, int>, IRemesaDataSo
         CambiosDeDatos.Publicar();
     }
 
-    private static void ProcesarLecturas(AsoDbContext db, Remesa remesa, LecturasRemesa lecturas, bool finales,
-        bool avanzar)
+    private static bool CoincidenRemolques(IEnumerable<RemolqueRemesa> antes, IEnumerable<RemolqueRemesa> despues) =>
+        antes.OrderBy(r => r.Posicion).Select(r => (r.Posicion, r.ActivoId, r.Placa))
+            .SequenceEqual(despues.OrderBy(r => r.Posicion).Select(r => (r.Posicion, r.ActivoId, r.Placa)));
+
+    private static void ValidarRemolques(AsoDbContext db, Remesa remesa)
     {
-        foreach (var tipo in LecturasRemesa.Tipos)
+        foreach (var remolque in remesa.Remolques.Where(r => r.ActivoId > 0).OrderBy(r => r.ActivoId))
         {
-            if (LecturasRemesa.ActivoAsignado(remesa, tipo) is not { } id || lecturas.De(tipo) is not { } valor)
-                continue;
-
-            if (tipo == TipoActivo.Chuto && lecturas.OdometroInicialHistorico is { } inicial)
-                ProcesarLectura(db, id, tipo, inicial, finales: false, avanzar: avanzar);
-
-            ProcesarLectura(db, id, tipo, valor, finales, avanzar);
+            if (!db.ActivosFlota.Any(a => a.Id == remolque.ActivoId && a.Tipo == TipoActivo.Remolque &&
+                    a.Estado == EstadoActivo.Operativo && a.Placa == remolque.Placa))
+                throw new InvalidOperationException("Cambió la disponibilidad o la placa de un remolque. Revise las unidades asignadas.");
         }
     }
 
-    private static void ProcesarLectura(AsoDbContext db, int id, TipoActivo tipo, decimal valor, bool finales,
-        bool avanzar)
+    private static void ProcesarLecturas(AsoDbContext db, Remesa remesa, LecturasRemesa lecturas, bool finales,
+        bool avanzar, Remesa? original = null)
     {
-        if (avanzar && SqlActivoFlotaDataSource.AvanzarLectura(db, id, tipo == TipoActivo.Chuto, valor))
-            return;
+        var iniciales = LecturasRemesa.InicialesDe(remesa);
+        var anteriores = original is null ? default : LecturasRemesa.InicialesDe(original);
+        var capturas = LecturasRemesa.TiposDe(remesa)
+            .Select(tipo => (Tipo: tipo, Id: LecturasRemesa.ActivoAsignado(remesa, tipo), Lectura: lecturas.De(tipo)))
+            .Where(c => c.Lectura.HasValue)
+            .OrderBy(c => c.Id);
 
-        var unidad = db.ActivosFlota.AsNoTracking().SingleOrDefault(a => a.Id == id && a.Tipo == tipo)
-            ?? throw new InvalidOperationException($"La unidad de {tipo.ToString().ToLowerInvariant()} ya no está disponible.");
-        if (LecturasRemesa.ErrorUltimaRegistrada(unidad, valor, finales) is { } error)
-            throw new InvalidOperationException(error);
+        foreach (var captura in capturas)
+        {
+            var unidad = captura.Id is { } id ? SqlActivoFlotaDataSource.BloquearActivo(db, id) : null;
+            if (unidad is null || unidad.Tipo != captura.Tipo)
+                throw new InvalidOperationException($"La unidad de {captura.Tipo.ToString().ToLowerInvariant()} ya no está disponible.");
+            var lectura = captura.Lectura!.Value;
 
-        if (avanzar)
-            throw new InvalidOperationException($"La lectura de {unidad.Etiqueta} cambió durante el guardado. Vuelva a intentarlo.");
+            if (finales)
+            {
+                var inicialGuardada = anteriores.De(captura.Tipo);
+                var inicial = iniciales.De(captura.Tipo);
+                if (inicialGuardada.HasValue && inicialGuardada != inicial)
+                    throw new InvalidOperationException($"La lectura inicial de {unidad.Etiqueta} ya estaba registrada.");
+                if (LecturaInstrumento.ErrorFinal(inicial, lectura, unidad.EsTransporte, unidad.Etiqueta) is { } errorFinal)
+                    throw new InvalidOperationException(errorFinal);
+                if (inicialGuardada is null && LecturaInstrumento.ErrorRegistro(unidad, inicial) is { } errorInicial)
+                    throw new InvalidOperationException(errorInicial);
+            }
+
+            if (LecturaInstrumento.ErrorRegistro(unidad, lectura) is { } error)
+                throw new InvalidOperationException(error);
+            if (avanzar)
+                SqlActivoFlotaDataSource.FijarLectura(unidad, lectura);
+        }
     }
 
     public bool LiberarFactura(int remesaId, int facturaId)

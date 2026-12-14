@@ -19,7 +19,6 @@ public sealed class RequisicionesCrudViewModel : CrudViewModelBase<Requisicion, 
     private readonly IInventoryDataSource _articulos;
     private readonly IProveedorDataSource _proveedores;
     private readonly ICotizacionProveedorDataSource _cotizaciones;
-    private readonly IMarcaLubricanteDataSource _marcasLubricante;
     private readonly IServicioDialogo _dialogos;
     private readonly ISesionActual _sesionActual;
     private readonly ComprasService _servicio;
@@ -30,7 +29,6 @@ public sealed class RequisicionesCrudViewModel : CrudViewModelBase<Requisicion, 
                                       IInventoryDataSource articulos,
                                       IProveedorDataSource proveedores,
                                       ICotizacionProveedorDataSource cotizaciones,
-                                      IMarcaLubricanteDataSource marcasLubricante,
                                       ComprasService servicio,
                                       IServicioDialogo dialogos,
                                       ISesionActual sesion)
@@ -39,7 +37,6 @@ public sealed class RequisicionesCrudViewModel : CrudViewModelBase<Requisicion, 
         _articulos = articulos;
         _proveedores = proveedores;
         _cotizaciones = cotizaciones;
-        _marcasLubricante = marcasLubricante;
         _servicio = servicio;
         _dialogos = dialogos;
         _sesionActual = sesion;
@@ -129,7 +126,7 @@ public sealed class RequisicionesCrudViewModel : CrudViewModelBase<Requisicion, 
             return;
 
         var editor = new CompararProveedoresEditorViewModel(
-            requisicion, _proveedores, _cotizaciones, _marcasLubricante, _servicio, _dialogos, _sesionActual);
+            requisicion, _proveedores, _cotizaciones, _servicio, _dialogos, _sesionActual);
         if (!_dialogos.MostrarEditor(editor))
             return;
 
@@ -374,7 +371,8 @@ public sealed class RecepcionesCrudViewModel : CrudViewModelBase<RecepcionMercan
 
         var empleadosActivos = _empleados.GetAll().Where(e => e.Activo).OrderBy(e => e.Nombre).ToList();
 
-        var editor = new ConfirmarRecepcionEditorViewModel(recepcion, empleadosActivos);
+        var editor = new ConfirmarRecepcionEditorViewModel(recepcion, empleadosActivos,
+            DataSourceFactory.CrearStockCombustible().GetAll());
         if (!_dialogos.MostrarEditor(editor))
             return;
 
@@ -440,18 +438,13 @@ public sealed class ComprasViewModel : PantallaViewModelBase
         var cotizaciones = DataSourceFactory.CrearCotizacionesProveedor();
         var ordenesCompra = DataSourceFactory.CrearOrdenesCompra();
         var recepciones = DataSourceFactory.CrearRecepcionesMercancia();
-        var stockCombustible = DataSourceFactory.CrearStockCombustible();
         var empleados = DataSourceFactory.CrearEmpleados();
-        var lubricantes = DataSourceFactory.CrearLubricantes();
-        var marcasLubricante = DataSourceFactory.CrearMarcasLubricante();
-        var facturasProveedor = DataSourceFactory.CrearFacturasProveedor();
 
         var servicio = new ComprasService(
-            requisiciones, cotizaciones, ordenesCompra, recepciones, articulos, stockCombustible,
-            lubricantes, facturasProveedor, sesion);
+            requisiciones, cotizaciones, ordenesCompra, recepciones, articulos, sesion);
 
         Requisiciones = new RequisicionesCrudViewModel(
-            requisiciones, articulos, proveedores, cotizaciones, marcasLubricante, servicio, dialogos, sesion);
+            requisiciones, articulos, proveedores, cotizaciones, servicio, dialogos, sesion);
         Requisiciones.OrdenCompraCreada += (_, _) => VistaActual = VistaOrdenesCompra;
 
         OrdenesCompra = new OrdenesCompraCrudViewModel(ordenesCompra, servicio, dialogos, sesion);

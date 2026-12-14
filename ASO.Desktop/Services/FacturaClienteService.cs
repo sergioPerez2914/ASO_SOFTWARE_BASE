@@ -18,7 +18,6 @@ public sealed class FacturaClienteService
     private readonly IFacturaClienteDataSource _facturas;
     private readonly IRemesaDataSource _remesas;
     private readonly TarifaService _tarifas;
-    private readonly IEventoOperacionDataSource _eventos;
     private readonly BancoService _banco;
     private readonly ISesionActual _sesion;
     private readonly NucleoColaboradorService _colaboradores;
@@ -32,7 +31,6 @@ public sealed class FacturaClienteService
     public FacturaClienteService(IFacturaClienteDataSource facturas,
                                  IRemesaDataSource remesas,
                                  TarifaService tarifas,
-                                 IEventoOperacionDataSource eventos,
                                  BancoService banco,
                                  ISesionActual sesion,
                                  NucleoColaboradorService colaboradores)
@@ -40,7 +38,6 @@ public sealed class FacturaClienteService
         _facturas = facturas;
         _remesas = remesas;
         _tarifas = tarifas;
-        _eventos = eventos;
         _banco = banco;
         _sesion = sesion;
         _colaboradores = colaboradores;
@@ -124,7 +121,7 @@ public sealed class FacturaClienteService
     /// Emite la factura: fija fechas, marca cada remesa con el número de factura y la deja
     /// inmutable. Vuelve a comprobar que ninguna remesa se coló en otra factura mientras tanto.
     /// </summary>
-    public FacturaCliente Emitir(FacturaCliente factura)
+    public FacturaCliente Emitir(FacturaCliente factura, TasaBcvParaEmision tasa)
     {
         if (!PuedeEmitir(factura))
             throw new InvalidOperationException("Solo se puede emitir una factura en borrador.");
@@ -132,22 +129,25 @@ public sealed class FacturaClienteService
         if (!_sesion.Puede(Permisos.Finanzas.Facturar))
             throw new InvalidOperationException("No tienes permiso para facturar.");
 
+        if (tasa.OrganizacionId != Ambito.OrganizacionId || tasa.OrganizacionId != factura.OrganizacionId
+            || tasa.Valor <= 0 || tasa.FechaTasa > tasa.FechaEmision)
+            throw new InvalidOperationException("La tasa BCV seleccionada no corresponde a esta factura.");
+
+        if (tasa.FechaEmision != TasaBcvService.FechaCaracas(DateTimeOffset.UtcNow))
+            throw new InvalidOperationException("Cambió la fecha en Venezuela. Vuelve a emitir para confirmar la tasa BCV.");
+
         var copia = factura.Clonar();
         copia.Estado = EstadoFacturaCliente.Emitida;
-        copia.FechaEmision = DateTime.Today;
-        copia.FechaVencimiento = DateTime.Today.AddDays(factura.DiasCredito);
+        copia.FechaEmision = tasa.FechaEmision.ToDateTime(TimeOnly.MinValue);
+        copia.FechaVencimiento = copia.FechaEmision.Value.AddDays(factura.DiasCredito);
+        copia.TasaBcvEmision = tasa.Valor;
+        copia.FechaTasaBcvEmision = tasa.FechaTasa;
+        copia.TasaBcvUltimaDisponible = tasa.UltimaDisponible;
         return _facturas.Emitir(copia);
     }
 
     /// <summary>
-    /// Da la factura por cobrada y anota la entrada en el libro de banco, en una sola operación.
-    ///
-    /// El asiento va PRIMERO a propósito: es el que puede rechazar (cuenta cerrada, documento ya
-    /// asentado). Si fallara después de marcar la factura, quedaría una factura cobrada sin
-    /// rastro del dinero, que es justo lo que este módulo viene a evitar.
-    ///
-    /// <see cref="FacturaCliente.FechaCobro"/> conserva su significado de siempre —el día en que
-    /// se dio por cobrada—; la fecha valor del movimiento, que puede ser otra, vive en el asiento.
+    /// Confirma la factura cobrada y su asiento en la misma transacción, con la fecha efectiva del cobro.
     /// </summary>
     public FacturaCliente RegistrarCobro(FacturaCliente factura, AsientoBanco asiento, int usuarioId)
     {
@@ -159,11 +159,7 @@ public sealed class FacturaClienteService
 
         _banco.RegistrarCobroCliente(factura, asiento, usuarioId);
 
-        var copia = factura.Clonar();
-        copia.Estado = EstadoFacturaCliente.Cobrada;
-        copia.FechaCobro = DateTime.Today;
-        _facturas.Update(copia);
-        return copia;
+        return _facturas.GetById(factura.Id)!;
     }
 
     /// <summary>
@@ -187,15 +183,11 @@ public sealed class FacturaClienteService
         if (string.IsNullOrWhiteSpace(motivo))
             throw new InvalidOperationException("Indique el motivo de la anulación.");
 
-        if (factura.Estado == EstadoFacturaCliente.Emitida)
-            LiberarRemesas(factura);
-
         var copia = factura.Clonar();
         copia.Estado = EstadoFacturaCliente.Anulada;
         copia.MotivoAnulacion = motivo.Trim();
         copia.FechaAnulacion = DateTime.Now;
-        _facturas.Update(copia);
-        return copia;
+        return _facturas.Anular(copia);
     }
 
     /// <summary>Suma emitida y todavía no cobrada: es el saldo por cobrar del centro.</summary>
@@ -209,30 +201,4 @@ public sealed class FacturaClienteService
             .Where(f => f.EstaVencida)
             .Sum(f => f.Total);
 
-    /// <summary>
-    /// Devuelve las remesas de la factura al estado de facturables.
-    ///
-    /// Este es el único hecho de facturación que hay que ESCRIBIR en el seguimiento. Los otros
-    /// —emisión y cobro— se deducen de la factura a la que apunta la remesa, pero aquí ese
-    /// puntero se pone a nulo: sin el evento, que la remesa estuvo facturada y dejó de estarlo no
-    /// quedaría en ninguna parte.
-    /// </summary>
-    private void LiberarRemesas(FacturaCliente factura)
-    {
-        foreach (var id in factura.Lineas.Select(l => l.RemesaId).Distinct())
-        {
-            if (!_remesas.LiberarFactura(id, factura.Id))
-                continue;
-
-            _eventos.Add(new EventoOperacion
-            {
-                RemesaId = id,
-                Tipo = TipoEventoOperacion.Facturacion,
-                FechaHora = DateTime.Now,
-                Descripcion = $"Anulada la factura {factura.NumeroTexto}: la remesa vuelve a estar " +
-                              "pendiente de facturar.",
-                OrigenId = factura.Id
-            });
-        }
-    }
 }

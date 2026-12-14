@@ -30,7 +30,8 @@ public sealed class CuentasPorPagarService
 
     public bool PuedeEditar(FacturaProveedor f) => f.Estado == EstadoFacturaProveedor.Pendiente;
 
-    public bool PuedeEliminar(FacturaProveedor f) => f.Estado == EstadoFacturaProveedor.Pendiente;
+    public bool PuedeEliminar(FacturaProveedor f) => f.Estado == EstadoFacturaProveedor.Pendiente &&
+        f.OrdenCompraId is null && f.MantenimientoRegistroId is null && f.RecargaCombustibleId is null;
 
     public bool PuedeRegistrarPago(FacturaProveedor f) => f.Estado == EstadoFacturaProveedor.Pendiente;
 
@@ -57,6 +58,16 @@ public sealed class CuentasPorPagarService
         {
             error = "Indique el número de la factura del proveedor.";
             return false;
+        }
+
+        var original = factura.Id == 0 ? null : _facturas.GetById(factura.Id);
+        if (factura.MonedaImporte != Moneda.USD || (original is not null && original.MonedaImporte != Moneda.USD))
+        {
+            if (original is null || original.MonedaImporte != factura.MonedaImporte || original.Monto != factura.Monto)
+            {
+                error = "Los importes nuevos deben registrarse en USD. El importe histórico se conserva hasta confirmar su moneda con respaldo.";
+                return false;
+            }
         }
 
         if (factura.Monto <= 0)
@@ -102,11 +113,7 @@ public sealed class CuentasPorPagarService
 
         _banco.RegistrarPagoProveedor(factura, asiento, usuarioId);
 
-        var copia = factura.Clonar();
-        copia.Estado = EstadoFacturaProveedor.Pagada;
-        copia.FechaPago = DateTime.Today;
-        _facturas.Update(copia);
-        return copia;
+        return _facturas.GetById(factura.Id)!;
     }
 
     /// <summary>
@@ -115,7 +122,8 @@ public sealed class CuentasPorPagarService
     /// igual que cualquier otra factura. Mismo patrón que <see cref="RegistrarPago"/>/<see cref="Anular"/>:
     /// el número no puede repetirse dentro del mismo proveedor.
     /// </summary>
-    public FacturaProveedor CompletarBorrador(FacturaProveedor factura, string numeroDocumento, DateTime fechaVencimiento)
+    public FacturaProveedor CompletarBorrador(FacturaProveedor factura, string numeroDocumento, DateTime fechaVencimiento,
+        DateTime? fechaEmision = null)
     {
         if (!PuedeCompletarBorrador(factura))
             throw new InvalidOperationException(
@@ -127,7 +135,8 @@ public sealed class CuentasPorPagarService
         if (string.IsNullOrWhiteSpace(numeroDocumento))
             throw new InvalidOperationException("Indique el número de la factura del proveedor.");
 
-        if (fechaVencimiento.Date < factura.FechaEmision.Date)
+        var emitidaEl = (fechaEmision ?? factura.FechaEmision).Date;
+        if (fechaVencimiento.Date < emitidaEl)
             throw new InvalidOperationException("El vencimiento no puede ser anterior a la fecha de emisión.");
 
         var repetida = _facturas.GetByProveedor(factura.ProveedorId)
@@ -140,6 +149,10 @@ public sealed class CuentasPorPagarService
                                                 $"Nº {numeroDocumento.Trim()}.");
 
         var copia = factura.Clonar();
+        copia.FechaEmision = emitidaEl;
+        var tasa = ReferenciaMonetaria.DeFecha(emitidaEl);
+        copia.TasaBcvReferencia = tasa?.Valor;
+        copia.FechaBcvReferencia = tasa?.Fecha;
         copia.NumeroDocumento = numeroDocumento.Trim();
         copia.FechaVencimiento = fechaVencimiento;
         copia.Estado = EstadoFacturaProveedor.Pendiente;
@@ -174,6 +187,10 @@ public sealed class CuentasPorPagarService
         _facturas.GetAll()
             .Where(f => f.Estado == EstadoFacturaProveedor.Pendiente)
             .Sum(f => f.Monto);
+
+    public string DeudaPorMoneda(bool soloVencida = false) =>
+        Dinero.Totales(_facturas.GetAll().Where(f => f.Estado == EstadoFacturaProveedor.Pendiente &&
+            (!soloVencida || f.EstaVencida)), f => f.Monto, f => f.MonedaImporte);
 
     public decimal TotalVencido() =>
         _facturas.GetAll()

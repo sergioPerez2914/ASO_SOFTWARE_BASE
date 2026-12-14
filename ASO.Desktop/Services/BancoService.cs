@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ASO.Desktop.Configuration;
 using ASO.Desktop.Models;
 
 namespace ASO.Desktop.Services;
@@ -13,7 +14,9 @@ namespace ASO.Desktop.Services;
 /// el mismo editor (<c>AsientoBancoEditorViewModel</c>) hasta los tres servicios que registran
 /// cobros y pagos.
 /// </summary>
-public sealed record AsientoBanco(int CuentaId, DateTime Fecha, string Referencia);
+public sealed record AsientoBanco(int CuentaId, DateTime Fecha, string Referencia, Moneda MonedaReal,
+    decimal MontoReal, TasaBcvDia Tasa, string Comprobante, string MotivoDiferencia, bool DiferenciaConfirmada,
+    string RespaldoMonedaDocumento = "");
 
 /// <summary>
 /// Reglas del libro de banco: el saldo de cada cuenta, los asientos que nacen de un documento y
@@ -27,7 +30,7 @@ public sealed record AsientoBanco(int CuentaId, DateTime Fecha, string Referenci
 /// <see cref="InvalidOperationException"/> en español, aunque el botón ya lo hubiera impedido.
 ///
 /// <b>Qué NO entra en el libro, y por qué.</b> Solo entra lo que movió caja de verdad. El vale de
-/// combustible, la salida de repuestos y el costo de taller son costo devengado: ese dinero ya
+/// de despacho interno de combustible, la salida de repuestos y el costo de taller son costo devengado: ese dinero ya
 /// salió al pagar la factura de la compra, y contarlo otra vez descuadraría el saldo para
 /// siempre. La orden de compra aprobada tampoco: es un compromiso autorizado, no una salida.
 /// </summary>
@@ -52,16 +55,18 @@ public sealed class BancoService
     /// dejaría diciendo algo distinto de lo que dice el documento que lo originó.
     /// </summary>
     public bool PuedeEditar(MovimientoBanco m) =>
-        !m.EsDerivado && m.Estado == EstadoMovimientoBanco.Registrado;
+        !m.EsDerivado && !m.PendienteRevision && !m.RevisadoPorId.HasValue &&
+        m.Estado == EstadoMovimientoBanco.Registrado;
 
     public bool PuedeEliminar(MovimientoBanco m) =>
-        !m.EsDerivado && m.Estado == EstadoMovimientoBanco.Registrado;
+        PuedeEditar(m);
 
     public bool PuedeConciliar(MovimientoBanco m) => m.Estado == EstadoMovimientoBanco.Registrado;
 
     public bool PuedeDesconciliar(MovimientoBanco m) => m.Estado == EstadoMovimientoBanco.Conciliado;
 
-    public bool PuedeAnular(MovimientoBanco m) => m.Estado != EstadoMovimientoBanco.Anulado;
+    public bool PuedeAnular(MovimientoBanco m) =>
+        m.Estado != EstadoMovimientoBanco.Anulado && m.Origen != OrigenMovimiento.ValeCompraCombustible;
 
     // --- Catálogo de cuentas ---
 
@@ -79,9 +84,17 @@ public sealed class BancoService
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(cuenta.Moneda))
+        if (Dinero.MonedaCuenta(cuenta.Moneda) is not { } moneda)
         {
-            error = "Indique la moneda de la cuenta.";
+            error = "Indica si la cuenta opera en Bs. o USD.";
+            return false;
+        }
+
+        if (cuenta.Id != 0 && _cuentas.GetById(cuenta.Id) is { } original &&
+            Dinero.MonedaCuenta(original.Moneda) is { } monedaAnterior && monedaAnterior != moneda &&
+            (original.SaldoInicial != 0 || _movimientos.GetByCuenta(cuenta.Id).Any()))
+        {
+            error = "Una cuenta con saldo o movimientos conserva su moneda.";
             return false;
         }
 
@@ -120,6 +133,13 @@ public sealed class BancoService
         if (movimiento.Monto <= 0)
         {
             error = "El monto debe ser mayor que cero.";
+            return false;
+        }
+
+        if (movimiento.Referencia.Length > 60 || movimiento.Comprobante.Length > 500 ||
+            movimiento.RespaldoMonedaDocumento.Length > 500 || movimiento.MotivoDiferencia.Length > 500)
+        {
+            error = "Acorta la referencia o el respaldo del movimiento.";
             return false;
         }
 
@@ -164,6 +184,7 @@ public sealed class BancoService
     public MovimientoBanco RegistrarCobroCliente(FacturaCliente factura, AsientoBanco datos, int usuarioId)
         => Asentar(TipoMovimientoBanco.Entrada,
                    factura.Total,
+                   Moneda.USD,
                    $"Cobro factura {factura.NumeroTexto} — {factura.ClienteNombre}",
                    CategoriaMovimiento.CobroCliente,
                    OrigenMovimiento.FacturaCliente,
@@ -175,6 +196,7 @@ public sealed class BancoService
     public MovimientoBanco RegistrarPagoProveedor(FacturaProveedor factura, AsientoBanco datos, int usuarioId)
         => Asentar(TipoMovimientoBanco.Salida,
                    factura.Monto,
+                   factura.MonedaImporte,
                    $"Pago factura Nº {factura.NumeroDocumento} — {factura.ProveedorNombre}",
                    CategoriaMovimiento.PagoProveedor,
                    OrigenMovimiento.FacturaProveedor,
@@ -189,6 +211,7 @@ public sealed class BancoService
     public MovimientoBanco RegistrarPagoLiquidacion(Liquidacion liquidacion, AsientoBanco datos, int usuarioId)
         => Asentar(TipoMovimientoBanco.Salida,
                    liquidacion.Neto,
+                   liquidacion.MonedaImporte,
                    $"Liquidación {liquidacion.PeriodoTexto} — {liquidacion.SujetoNombre}",
                    CategoriaMovimiento.Nomina,
                    OrigenMovimiento.Liquidacion,
@@ -197,31 +220,75 @@ public sealed class BancoService
                    usuarioId);
 
     /// <summary>
-    /// El cuerpo común de los tres. Congela el monto que dice el documento en este instante: si
+    /// El cuerpo común de los pagos y cobros. Congela el monto que dice el documento en este instante: si
     /// mañana alguien corrige la factura, el libro no se mueve — mismo criterio que
     /// <c>TarifaMonto</c> en los documentos que citan una tarifa.
     /// </summary>
     private MovimientoBanco Asentar(TipoMovimientoBanco tipo,
                                     decimal monto,
+                                    Moneda? monedaDocumento,
                                     string concepto,
                                     CategoriaMovimiento categoria,
                                     OrigenMovimiento origen,
                                     int origenId,
                                     AsientoBanco datos,
-                                    int usuarioId)
+                                    int usuarioId) =>
+        _movimientos.AsentarDocumento(PrepararAsiento(tipo, monto, monedaDocumento, concepto,
+            categoria, origen, origenId, datos, usuarioId));
+
+    internal MovimientoBanco PrepararPagoValeEnRuta(ValeCombustible vale, AsientoBanco datos, int usuarioId)
+    {
+        if (!vale.EsCompraEnRuta || vale.TotalCompraUsd is not { } total)
+            throw new InvalidOperationException("El vale debe tener un importe válido en USD.");
+        if (string.IsNullOrWhiteSpace(datos.Comprobante))
+            throw new InvalidOperationException("Indica el comprobante del pago de combustible.");
+
+        return PrepararAsiento(TipoMovimientoBanco.Salida, total, Moneda.USD,
+            $"Compra de combustible en ruta · Vale Nº {vale.Id} · {vale.EstacionServicio}",
+            CategoriaMovimiento.Combustible, OrigenMovimiento.ValeCompraCombustible, vale.Id, datos, usuarioId);
+    }
+
+    internal MovimientoBanco RegistrarPagoMantenimiento(MantenimientoRegistro registro, AsientoBanco datos, int usuarioId) =>
+        _movimientos.AsentarDocumento(PrepararPagoMantenimiento(registro, datos, usuarioId));
+
+    internal MovimientoBanco PrepararPagoMantenimiento(MantenimientoRegistro registro, AsientoBanco datos, int usuarioId)
+    {
+        if (!_sesion.Puede(Permisos.Finanzas.Pagar))
+            throw new InvalidOperationException("No tienes permiso para registrar el pago de una reparación.");
+        if (!registro.EsExterno || !registro.PagoDirecto || registro.MonedaImporte != Moneda.USD ||
+            registro.FacturaProveedorId.HasValue)
+            throw new InvalidOperationException("Selecciona una reparación externa de pago directo.");
+
+        return PrepararAsiento(TipoMovimientoBanco.Salida, registro.CostoTotal, Moneda.USD,
+            $"Reparación externa · {registro.ActivoEtiqueta}", CategoriaMovimiento.Mantenimiento,
+            OrigenMovimiento.Mantenimiento, registro.Id, datos, usuarioId);
+    }
+
+    private MovimientoBanco PrepararAsiento(TipoMovimientoBanco tipo, decimal monto, Moneda? monedaDocumento,
+        string concepto, CategoriaMovimiento categoria, OrigenMovimiento origen, int origenId,
+        AsientoBanco datos, int usuarioId)
     {
         if (monto <= 0)
             throw new InvalidOperationException(
                 "El documento no tiene monto: no se puede registrar el movimiento en el banco.");
 
-        // Anti-doble-asiento, mismo patrón que Remesa.FacturaClienteId contra la doble
-        // facturación: el documento no puede tener dos asientos vivos.
-        if (_movimientos.GetByOrigen(origen, origenId)
-                        .Any(m => m.Estado != EstadoMovimientoBanco.Anulado))
-            throw new InvalidOperationException(
-                "Este documento ya tiene su movimiento registrado en el banco.");
-
         var cuenta = ExigirCuentaActiva(datos.CuentaId);
+        var respaldoMoneda = monedaDocumento is null ? datos.RespaldoMonedaDocumento.Trim() : string.Empty;
+        if (monedaDocumento is not null and not Moneda.USD ||
+            (monedaDocumento is null && string.IsNullOrWhiteSpace(respaldoMoneda)))
+            throw new InvalidOperationException("El importe del documento debe estar respaldado en USD para registrar el movimiento.");
+        if (Dinero.MonedaCuenta(cuenta.Moneda) != datos.MonedaReal)
+            throw new InvalidOperationException("Selecciona una cuenta en la moneda del pago o cobro.");
+
+        var tasa = ExigirTasa(datos.Fecha, datos.Tasa);
+        var esperado = CalcularImporteEsperado(monto, datos.MonedaReal, tasa.Valor)
+            ?? throw new InvalidOperationException("El equivalente supera el importe máximo que se puede registrar.");
+        if (datos.MontoReal < 0.01m || datos.MontoReal >= 10_000_000_000_000_000m ||
+            datos.MontoReal != Dinero.Redondear(datos.MontoReal))
+            throw new InvalidOperationException("Indica un importe real positivo con hasta dos decimales.");
+        if (datos.MontoReal != esperado && (!datos.DiferenciaConfirmada ||
+            string.IsNullOrWhiteSpace(datos.Comprobante) || string.IsNullOrWhiteSpace(datos.MotivoDiferencia)))
+            throw new InvalidOperationException("Confirma la diferencia e indica su motivo y comprobante.");
 
         var movimiento = new MovimientoBanco
         {
@@ -229,7 +296,17 @@ public sealed class BancoService
             CuentaNombre = cuenta.Nombre,
             Fecha = datos.Fecha.Date,
             Tipo = tipo,
-            Monto = monto,
+            Monto = datos.MontoReal,
+            MonedaReal = datos.MonedaReal,
+            MonedaDocumento = Moneda.USD,
+            RespaldoMonedaDocumento = respaldoMoneda,
+            ImporteDocumento = monto,
+            ImporteEsperado = esperado,
+            TasaBcvAplicada = tasa.Valor,
+            FechaTasaBcv = tasa.Fecha,
+            FechaFuenteBcv = tasa.FechaFuente,
+            Comprobante = datos.Comprobante.Trim(),
+            MotivoDiferencia = datos.MontoReal == esperado ? string.Empty : datos.MotivoDiferencia.Trim(),
             Concepto = concepto,
             Referencia = datos.Referencia.Trim(),
             Categoria = categoria,
@@ -240,7 +317,35 @@ public sealed class BancoService
             FechaCreacion = DateTime.Now
         };
 
-        return _movimientos.Add(movimiento);
+        if (!Validar(movimiento, out var error))
+            throw new InvalidOperationException(error);
+
+        return movimiento;
+    }
+
+    internal static decimal? CalcularImporteEsperado(decimal montoUsd, Moneda destino, decimal tasa)
+    {
+        const decimal limite = 10_000_000_000_000_000m;
+        if (montoUsd is <= 0 or >= limite || tasa <= 0 || !Enum.IsDefined(destino) ||
+            (destino == Moneda.Bs && tasa >= 1m && montoUsd >= limite / tasa))
+            return null;
+        var convertido = Dinero.Convertir(montoUsd, Moneda.USD, destino, tasa);
+        return convertido < limite ? convertido : null;
+    }
+
+    public static TasaBcvDia ExigirTasa(DateTime fecha, TasaBcvDia? confirmada = null)
+    {
+        var dia = DateOnly.FromDateTime(fecha);
+        if (dia == default || dia > TasaBcvService.FechaCaracas(DateTimeOffset.UtcNow))
+            throw new InvalidOperationException("Indica la fecha efectiva del movimiento, hasta el día de hoy.");
+
+        var tasa = DataSourceFactory.TasaBcv.ObtenerParaMovimiento(dia)
+            ?? throw new InvalidOperationException(
+                $"Falta confirmar la tasa BCV del {dia:dd/MM/yyyy}. Actualízala o cárgala con respaldo en Administración → Núcleo.");
+        if (confirmada is not null && (tasa.Id != confirmada.Id || tasa.OrganizacionId != confirmada.OrganizacionId ||
+            tasa.Valor != confirmada.Valor || tasa.FechaFuente != confirmada.FechaFuente || tasa.Fecha != confirmada.Fecha))
+            throw new InvalidOperationException("Cambió la tasa BCV. Vuelve a revisar el importe antes de confirmar.");
+        return tasa;
     }
 
     // --- Transferencia entre cuentas ---
@@ -273,21 +378,26 @@ public sealed class BancoService
 
         // Sin conversión de moneda: mover Bs a una cuenta en USD daría un saldo que no significa
         // nada. PROVISIONAL hasta que se defina la tasa con el socio.
-        if (!string.Equals(origen.Moneda.Trim(), destino.Moneda.Trim(), StringComparison.OrdinalIgnoreCase))
+        if (Dinero.MonedaCuenta(origen.Moneda) is not { } moneda || Dinero.MonedaCuenta(destino.Moneda) != moneda)
             throw new InvalidOperationException(
                 $"No se puede transferir entre cuentas de distinta moneda ({origen.Moneda} y {destino.Moneda}).");
 
+        var tasa = ExigirTasa(fecha);
         var texto = string.IsNullOrWhiteSpace(concepto)
             ? $"Transferencia {origen.Nombre} → {destino.Nombre}"
             : concepto.Trim();
 
-        var salida = _movimientos.Add(new MovimientoBanco
+        var salida = new MovimientoBanco
         {
             CuentaId = origen.Id,
             CuentaNombre = origen.Nombre,
             Fecha = fecha.Date,
             Tipo = TipoMovimientoBanco.Salida,
             Monto = monto,
+            MonedaReal = moneda,
+            TasaBcvAplicada = tasa.Valor,
+            FechaTasaBcv = tasa.Fecha,
+            FechaFuenteBcv = tasa.FechaFuente,
             Concepto = texto,
             Referencia = referencia.Trim(),
             Categoria = CategoriaMovimiento.Transferencia,
@@ -295,29 +405,29 @@ public sealed class BancoService
             Estado = EstadoMovimientoBanco.Registrado,
             CreadoPorId = usuarioId,
             FechaCreacion = DateTime.Now
-        });
+        };
 
-        var entrada = _movimientos.Add(new MovimientoBanco
+        var entrada = new MovimientoBanco
         {
             CuentaId = destino.Id,
             CuentaNombre = destino.Nombre,
             Fecha = fecha.Date,
             Tipo = TipoMovimientoBanco.Entrada,
             Monto = monto,
+            MonedaReal = moneda,
+            TasaBcvAplicada = tasa.Valor,
+            FechaTasaBcv = tasa.Fecha,
+            FechaFuenteBcv = tasa.FechaFuente,
             Concepto = texto,
             Referencia = referencia.Trim(),
             Categoria = CategoriaMovimiento.Transferencia,
             Origen = OrigenMovimiento.Transferencia,
-            ContraparteId = salida.Id,
             Estado = EstadoMovimientoBanco.Registrado,
             CreadoPorId = usuarioId,
             FechaCreacion = DateTime.Now
-        });
+        };
 
-        // El enlace se completa en los dos sentidos recién ahora: al crear la salida todavía no
-        // existía el Id de la entrada.
-        salida.ContraparteId = entrada.Id;
-        _movimientos.Update(salida);
+        _movimientos.AsentarTransferencia(salida, entrada);
 
         return (salida, entrada);
     }
@@ -339,12 +449,7 @@ public sealed class BancoService
         if (!_sesion.Puede(Permisos.Banco.Conciliar))
             throw new InvalidOperationException("No tienes permiso para conciliar movimientos de banco.");
 
-        var copia = movimiento.Clonar();
-        copia.Estado = EstadoMovimientoBanco.Conciliado;
-        copia.FechaConciliacion = DateTime.Now;
-        copia.ConciliadoPorId = usuarioId;
-        _movimientos.Update(copia);
-        return copia;
+        return _movimientos.CambiarConciliacion(movimiento.Id, usuarioId);
     }
 
     /// <summary>Deshace la marca, para cuando se concilió el renglón equivocado.</summary>
@@ -356,12 +461,7 @@ public sealed class BancoService
         if (!_sesion.Puede(Permisos.Banco.Conciliar))
             throw new InvalidOperationException("No tienes permiso para desconciliar movimientos de banco.");
 
-        var copia = movimiento.Clonar();
-        copia.Estado = EstadoMovimientoBanco.Registrado;
-        copia.FechaConciliacion = null;
-        copia.ConciliadoPorId = null;
-        _movimientos.Update(copia);
-        return copia;
+        return _movimientos.CambiarConciliacion(movimiento.Id, null);
     }
 
     /// <summary>
@@ -370,6 +470,8 @@ public sealed class BancoService
     /// </summary>
     public MovimientoBanco Anular(MovimientoBanco movimiento, string motivo)
     {
+        if (movimiento.Origen == OrigenMovimiento.ValeCompraCombustible)
+            throw new InvalidOperationException("Anula este movimiento desde el vale de compra en ruta.");
         if (!PuedeAnular(movimiento))
             throw new InvalidOperationException("Este movimiento ya está anulado.");
 
@@ -379,26 +481,7 @@ public sealed class BancoService
         if (string.IsNullOrWhiteSpace(motivo))
             throw new InvalidOperationException("Indique el motivo de la anulación.");
 
-        var copia = AnularUno(movimiento, motivo);
-
-        if (movimiento.ContraparteId is { } contraparteId
-            && _movimientos.GetById(contraparteId) is { } contraparte
-            && contraparte.Estado != EstadoMovimientoBanco.Anulado)
-        {
-            AnularUno(contraparte, motivo);
-        }
-
-        return copia;
-    }
-
-    private MovimientoBanco AnularUno(MovimientoBanco movimiento, string motivo)
-    {
-        var copia = movimiento.Clonar();
-        copia.Estado = EstadoMovimientoBanco.Anulado;
-        copia.MotivoAnulacion = motivo.Trim();
-        copia.FechaAnulacion = DateTime.Now;
-        _movimientos.Update(copia);
-        return copia;
+        return _movimientos.AnularConOrigen(movimiento.Id, motivo.Trim());
     }
 
     // --- Saldos ---
@@ -426,15 +509,50 @@ public sealed class BancoService
             .Sum(m => m.Efecto);
     }
 
-    /// <summary>
-    /// Dinero disponible en todas las cuentas activas. Es la cifra del dashboard de Finanzas, y
-    /// no debe confundirse con el "Saldo neto" de al lado: aquel es por cobrar menos por pagar,
-    /// o sea la diferencia entre dos deudas, no dinero que se pueda gastar hoy.
-    ///
-    /// PROVISIONAL: suma monedas distintas sin convertir, porque no hay tasa de cambio. Mientras
-    /// solo haya cuentas en bolívares la cifra es correcta.
-    /// </summary>
-    public decimal DisponibleTotal() => _cuentas.GetActivas().Sum(c => SaldoDeLibro(c.Id));
+    /// <summary>Saldos de las cuentas activas agrupados por moneda.</summary>
+    public string DisponiblePorMoneda() =>
+        Dinero.Totales(_cuentas.GetActivas(), c => SaldoDeLibro(c.Id), c => Dinero.MonedaCuenta(c.Moneda));
+
+    public MovimientoBanco RevisarHistorico(MovimientoBanco original, AsientoBanco datos)
+    {
+        if (!_sesion.Puede(Permisos.Banco.Conciliar) || _sesion.UsuarioActual is not { } usuario)
+            throw new InvalidOperationException("No tienes permiso para revisar movimientos históricos.");
+        if (!original.PendienteRevision || original.Estado == EstadoMovimientoBanco.Anulado ||
+            string.IsNullOrWhiteSpace(datos.Comprobante) || datos.MontoReal <= 0 ||
+            datos.MontoReal != Dinero.Redondear(datos.MontoReal))
+            throw new InvalidOperationException("Indica el importe real, la moneda y el comprobante del asiento histórico.");
+        var cambiaAsiento = datos.MontoReal != original.Monto || datos.CuentaId != original.CuentaId ||
+            datos.Fecha.Date != original.Fecha.Date;
+        if (cambiaAsiento &&
+            (!datos.DiferenciaConfirmada || string.IsNullOrWhiteSpace(datos.MotivoDiferencia)))
+            throw new InvalidOperationException("Confirma y justifica la corrección del importe.");
+
+        var tasa = ExigirTasa(datos.Fecha, datos.Tasa);
+        var cuenta = _cuentas.GetById(datos.CuentaId) ?? throw new InvalidOperationException("Selecciona la cuenta real.");
+        if ((cambiaAsiento && cuenta.Id != original.CuentaId && !cuenta.Activa) ||
+            Dinero.MonedaCuenta(cuenta.Moneda) != datos.MonedaReal)
+            throw new InvalidOperationException("La cuenta no corresponde a la moneda real.");
+        var revisado = original.Clonar();
+        revisado.Monto = datos.MontoReal;
+        revisado.CuentaId = cuenta.Id;
+        revisado.CuentaNombre = cuenta.Nombre;
+        revisado.Fecha = datos.Fecha.Date;
+        revisado.MonedaReal = datos.MonedaReal;
+        revisado.TasaBcvAplicada = tasa.Valor;
+        revisado.FechaTasaBcv = tasa.Fecha;
+        revisado.FechaFuenteBcv = tasa.FechaFuente;
+        revisado.Comprobante = datos.Comprobante.Trim();
+        revisado.MotivoDiferencia = datos.MotivoDiferencia.Trim();
+        revisado.RevisadoPorId = usuario.Id;
+        revisado.FechaRevision = DateTimeOffset.UtcNow;
+        return _movimientos.RevisarHistorico(revisado);
+    }
+
+    public string ResumenDocumento(OrigenMovimiento origen, int id) =>
+        ObtenerAsiento(origen, id)?.ResumenLiquidacion ?? "Movimiento histórico sin asiento vinculado";
+
+    public MovimientoBanco? ObtenerAsiento(OrigenMovimiento origen, int id, bool incluirAnulados = false) =>
+        _movimientos.GetByOrigen(origen, id).FirstOrDefault(m => incluirAnulados || m.Estado != EstadoMovimientoBanco.Anulado);
 
     private CuentaBancaria ExigirCuentaActiva(int cuentaId)
     {

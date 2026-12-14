@@ -17,6 +17,11 @@ public class RecargaCombustible : IEntidad<int>, IDeOrganizacion
     /// <summary>Nucleo (organizacion) duenno de la fila; lo estampa AsoDbContext.SaveChanges.</summary>
     public int OrganizacionId { get; set; }
 
+    public Moneda? MonedaImporte { get; set; }
+    public decimal? TasaBcvReferencia { get; set; }
+    public DateOnly? FechaBcvReferencia { get; set; }
+    public int? FacturaProveedorId { get; set; }
+
     public int Id { get; set; }
 
     public DateTime Fecha { get; set; }
@@ -35,7 +40,8 @@ public class RecargaCombustible : IEntidad<int>, IDeOrganizacion
 
     public string LitrosTexto => $"{Litros:N2} L";
 
-    public string CostoTexto => CostoTotal is { } costo ? costo.ToString("N2") : "—";
+    public string CostoTexto => CostoTotal is { } costo
+        ? Dinero.ConReferencia(costo, MonedaImporte, TasaBcvReferencia, FechaBcvReferencia) : "—";
 
     public decimal? CostoPorLitro => CostoTotal is { } costo && Litros > 0 ? costo / Litros : null;
 

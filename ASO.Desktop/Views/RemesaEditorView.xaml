@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="ASO.Desktop.Views.RemesaEditorView"
+<UserControl x:Class="ASO.Desktop.Views.RemesaEditorView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -62,98 +62,6 @@
       </StackPanel>
     </Grid>
 
-    <TextBlock Text="Personal y transporte" Style="{StaticResource SeccionStyle}" />
-    <Grid>
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="16" />
-        <ColumnDefinition Width="*" />
-      </Grid.ColumnDefinitions>
-      <Grid.RowDefinitions>
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
-      </Grid.RowDefinitions>
-
-      <StackPanel Grid.Row="0" Grid.Column="0"
-                  Visibility="{Binding EsCosechaMecanizada, Converter={StaticResource BoolToVis}}">
-        <controls:FormField Etiqueta="Operador de cosechadora">
-          <ComboBox Style="{StaticResource FormComboBoxStyle}"
-                    ItemsSource="{Binding Operadores}" DisplayMemberPath="Nombre"
-                    SelectedItem="{Binding OperadorSeleccionado}" />
-        </controls:FormField>
-      </StackPanel>
-
-      <StackPanel Grid.Row="0" Grid.Column="2"
-                  Visibility="{Binding EsCosechaMecanizada, Converter={StaticResource BoolToVis}}">
-        <controls:FormField Etiqueta="Unidad de corte (cosechadora)" Requerido="True">
-          <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Cosechadoras}"
-                    DisplayMemberPath="Etiqueta" SelectedItem="{Binding CosechadoraSeleccionada}" />
-        </controls:FormField>
-        <Button Content="Registrar cosechadora de terceros" HorizontalAlignment="Left" Margin="0,0,0,8"
-                Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AgregarCosechadoraExternaCommand}" />
-      </StackPanel>
-
-      <StackPanel Grid.Row="1" Grid.Column="0">
-        <controls:FormField Etiqueta="Tractorista">
-          <ComboBox Style="{StaticResource FormComboBoxStyle}"
-                    ItemsSource="{Binding Tractoristas}" DisplayMemberPath="Nombre"
-                    SelectedItem="{Binding TractoristaSeleccionado}" />
-        </controls:FormField>
-      </StackPanel>
-
-      <StackPanel Grid.Row="1" Grid.Column="2">
-        <controls:FormField Etiqueta="Unidad de tractor" Requerido="True">
-          <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Tractores}"
-                    DisplayMemberPath="Etiqueta" SelectedItem="{Binding TractorSeleccionado}" />
-        </controls:FormField>
-        <Button Content="Registrar tractor de terceros" HorizontalAlignment="Left" Margin="0,0,0,8"
-                Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AgregarTractorExternoCommand}" />
-        <CheckBox Content="Usar alzadora" IsChecked="{Binding UsaAlzadora}" Margin="0,0,0,8" Cursor="Hand" />
-        <StackPanel Visibility="{Binding UsaAlzadora, Converter={StaticResource BoolToVis}}">
-          <controls:FormField Etiqueta="Alzadora" Requerido="True">
-            <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Alzadoras}"
-                      DisplayMemberPath="Etiqueta" SelectedItem="{Binding AlzadoraSeleccionada}" />
-          </controls:FormField>
-          <Button Content="Registrar alzadora de terceros" HorizontalAlignment="Left" Margin="0,0,0,8"
-                  Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AgregarAlzadoraExternaCommand}" />
-        </StackPanel>
-      </StackPanel>
-
-      <StackPanel Grid.Row="2" Grid.Column="0">
-        <controls:FormField Etiqueta="Chofer">
-          <ComboBox Style="{StaticResource FormComboBoxStyle}"
-                    ItemsSource="{Binding Choferes}" DisplayMemberPath="Nombre"
-                    SelectedItem="{Binding ChoferSeleccionado}" />
-        </controls:FormField>
-      </StackPanel>
-
-      <StackPanel Grid.Row="2" Grid.Column="2">
-        <controls:FormField Etiqueta="Chuto" Requerido="True">
-          <ComboBox Style="{StaticResource FormComboBoxStyle}"
-                    ItemsSource="{Binding Vehiculos}" DisplayMemberPath="Etiqueta"
-                    SelectedItem="{Binding VehiculoSeleccionado}" />
-        </controls:FormField>
-        <Button Content="Registrar chuto de terceros" HorizontalAlignment="Left" Margin="0,0,0,8"
-                Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AgregarChutoExternoCommand}" />
-        <controls:FormField Etiqueta="Remolque" Requerido="True">
-          <ComboBox Style="{StaticResource FormComboBoxStyle}"
-                    ItemsSource="{Binding Remolques}" DisplayMemberPath="Etiqueta"
-                    SelectedItem="{Binding RemolqueSeleccionado}" />
-        </controls:FormField>
-        <Button Content="Registrar remolque de terceros" HorizontalAlignment="Left" Margin="0,0,0,8"
-                Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AgregarRemolqueExternoCommand}" />
-      </StackPanel>
-    </Grid>
-
-    <StackPanel>
-      <TextBlock Text="Remesero (autorizado por el núcleo para llenar la remesa)"
-                 Style="{StaticResource FormLabelStyle}" />
-      <ComboBox Style="{StaticResource FormComboBoxStyle}" HorizontalAlignment="Left" Width="330"
-                ItemsSource="{Binding Remeseros}" DisplayMemberPath="Nombre"
-                SelectedItem="{Binding RemeseroSeleccionado}" />
-    </StackPanel>
-
     <TextBlock Text="Núcleos por servicio" Style="{StaticResource SeccionStyle}" />
     <TextBlock Text="Elige el prestador de cada servicio antes de guardar la remesa."
                Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8" />
@@ -176,6 +84,171 @@
     </WrapPanel>
     <Button Content="Registrar núcleo colaborador" HorizontalAlignment="Left"
             Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AgregarNucleoCommand}" />
+
+    <TextBlock Text="Personal y unidades" Style="{StaticResource SeccionStyle}" />
+    <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+      <StackPanel Grid.Column="0">
+        <StackPanel Visibility="{Binding EsCosechaMecanizada, Converter={StaticResource BoolToVis}}">
+        <controls:FormField Etiqueta="Cosechadora" DataContext="{Binding Cosechadora}">
+          <StackPanel>
+            <CheckBox Content="Externo" IsChecked="{Binding EsExterno}" Margin="0,0,0,6"
+                      Visibility="{Binding PermitirExterno, Converter={StaticResource BoolToVis}}" />
+            <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Opciones}"
+                      DisplayMemberPath="Etiqueta" SelectedItem="{Binding Seleccion}"
+                      Visibility="{Binding EsPropio, Converter={StaticResource BoolToVis}}" />
+            <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="{Binding Longitud}"
+                     Text="{Binding Texto, UpdateSourceTrigger=PropertyChanged}"
+                     Visibility="{Binding EsExterno, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </controls:FormField>
+
+        <controls:FormField Etiqueta="Operador asignado a la cosechadora" DataContext="{Binding OperadorCosechadora}">
+          <StackPanel>
+            <CheckBox Content="Externo" IsChecked="{Binding EsExterno}" Margin="0,0,0,6"
+                      Visibility="{Binding PermitirExterno, Converter={StaticResource BoolToVis}}" />
+            <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Opciones}"
+                      DisplayMemberPath="Nombre" SelectedItem="{Binding Seleccion}"
+                      Visibility="{Binding EsPropio, Converter={StaticResource BoolToVis}}" />
+            <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="{Binding Longitud}"
+                     Text="{Binding Texto, UpdateSourceTrigger=PropertyChanged}"
+                     Visibility="{Binding EsExterno, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </controls:FormField>
+
+        </StackPanel>
+        <controls:FormField Etiqueta="Tractor" DataContext="{Binding Tractor}">
+          <StackPanel>
+            <CheckBox Content="Externo" IsChecked="{Binding EsExterno}" Margin="0,0,0,6"
+                      Visibility="{Binding PermitirExterno, Converter={StaticResource BoolToVis}}" />
+            <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Opciones}"
+                      DisplayMemberPath="Etiqueta" SelectedItem="{Binding Seleccion}"
+                      Visibility="{Binding EsPropio, Converter={StaticResource BoolToVis}}" />
+            <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="{Binding Longitud}"
+                     Text="{Binding Texto, UpdateSourceTrigger=PropertyChanged}"
+                     Visibility="{Binding EsExterno, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </controls:FormField>
+
+        <controls:FormField Etiqueta="Operador asignado al tractor" DataContext="{Binding OperadorTractor}">
+          <StackPanel>
+            <CheckBox Content="Externo" IsChecked="{Binding EsExterno}" Margin="0,0,0,6"
+                      Visibility="{Binding PermitirExterno, Converter={StaticResource BoolToVis}}" />
+            <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Opciones}"
+                      DisplayMemberPath="Nombre" SelectedItem="{Binding Seleccion}"
+                      Visibility="{Binding EsPropio, Converter={StaticResource BoolToVis}}" />
+            <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="{Binding Longitud}"
+                     Text="{Binding Texto, UpdateSourceTrigger=PropertyChanged}"
+                     Visibility="{Binding EsExterno, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </controls:FormField>
+
+        <CheckBox Content="Usar alzadora" IsChecked="{Binding UsaAlzadora}" Margin="0,0,0,8" />
+        <StackPanel Visibility="{Binding UsaAlzadora, Converter={StaticResource BoolToVis}}">
+        <controls:FormField Etiqueta="Alzadora" DataContext="{Binding Alzadora}">
+          <StackPanel>
+            <CheckBox Content="Externo" IsChecked="{Binding EsExterno}" Margin="0,0,0,6"
+                      Visibility="{Binding PermitirExterno, Converter={StaticResource BoolToVis}}" />
+            <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Opciones}"
+                      DisplayMemberPath="Etiqueta" SelectedItem="{Binding Seleccion}"
+                      Visibility="{Binding EsPropio, Converter={StaticResource BoolToVis}}" />
+            <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="{Binding Longitud}"
+                     Text="{Binding Texto, UpdateSourceTrigger=PropertyChanged}"
+                     Visibility="{Binding EsExterno, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </controls:FormField>
+
+        <controls:FormField Etiqueta="Operador asignado a la alzadora" DataContext="{Binding OperadorAlzadora}">
+          <StackPanel>
+            <CheckBox Content="Externo" IsChecked="{Binding EsExterno}" Margin="0,0,0,6"
+                      Visibility="{Binding PermitirExterno, Converter={StaticResource BoolToVis}}" />
+            <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Opciones}"
+                      DisplayMemberPath="Nombre" SelectedItem="{Binding Seleccion}"
+                      Visibility="{Binding EsPropio, Converter={StaticResource BoolToVis}}" />
+            <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="{Binding Longitud}"
+                     Text="{Binding Texto, UpdateSourceTrigger=PropertyChanged}"
+                     Visibility="{Binding EsExterno, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </controls:FormField>
+
+        </StackPanel>
+      </StackPanel>
+      <StackPanel Grid.Column="2">
+        <controls:FormField Etiqueta="Vehículo de transporte (placa si es externo)" DataContext="{Binding Vehiculo}">
+          <StackPanel>
+            <CheckBox Content="Externo" IsChecked="{Binding EsExterno}" Margin="0,0,0,6"
+                      Visibility="{Binding PermitirExterno, Converter={StaticResource BoolToVis}}" />
+            <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Opciones}"
+                      DisplayMemberPath="EtiquetaTransporte" SelectedItem="{Binding Seleccion}"
+                      Visibility="{Binding EsPropio, Converter={StaticResource BoolToVis}}" />
+            <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="{Binding Longitud}"
+                     Text="{Binding Texto, UpdateSourceTrigger=PropertyChanged}"
+                     Visibility="{Binding EsExterno, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </controls:FormField>
+
+        <controls:FormField Etiqueta="Tipo de vehículo externo" Visibility="{Binding Vehiculo.EsExterno, Converter={StaticResource BoolToVis}}">
+          <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding TiposVehiculo}" SelectedItem="{Binding TipoVehiculoExterno}" />
+        </controls:FormField>
+        <controls:FormField Etiqueta="Chofer" DataContext="{Binding Chofer}">
+          <StackPanel>
+            <CheckBox Content="Externo" IsChecked="{Binding EsExterno}" Margin="0,0,0,6"
+                      Visibility="{Binding PermitirExterno, Converter={StaticResource BoolToVis}}" />
+            <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Opciones}"
+                      DisplayMemberPath="Nombre" SelectedItem="{Binding Seleccion}"
+                      Visibility="{Binding EsPropio, Converter={StaticResource BoolToVis}}" />
+            <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="{Binding Longitud}"
+                     Text="{Binding Texto, UpdateSourceTrigger=PropertyChanged}"
+                     Visibility="{Binding EsExterno, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </controls:FormField>
+
+        <StackPanel Visibility="{Binding MostrarRemolques, Converter={StaticResource BoolToVis}}">
+        <controls:FormField Etiqueta="Remolque (placa si es externo)" DataContext="{Binding Remolque}">
+          <StackPanel>
+            <CheckBox Content="Externo" IsChecked="{Binding EsExterno}" Margin="0,0,0,6"
+                      Visibility="{Binding PermitirExterno, Converter={StaticResource BoolToVis}}" />
+            <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Opciones}"
+                      DisplayMemberPath="Etiqueta" SelectedItem="{Binding Seleccion}"
+                      Visibility="{Binding EsPropio, Converter={StaticResource BoolToVis}}" />
+            <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="{Binding Longitud}"
+                     Text="{Binding Texto, UpdateSourceTrigger=PropertyChanged}"
+                     Visibility="{Binding EsExterno, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </controls:FormField>
+
+          <Button Content="Agregar remolque" HorizontalAlignment="Left" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AgregarRemolqueCommand}" />
+          <ListBox ItemsSource="{Binding RemolquesAsignados}" DisplayMemberPath="Placa" SelectedItem="{Binding RemolqueAsignadoSeleccionado}" MaxHeight="100" Margin="0,4,0,6" />
+          <Button Content="Quitar remolque seleccionado" HorizontalAlignment="Left" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding QuitarRemolqueCommand}" />
+        </StackPanel>
+        <controls:FormField Etiqueta="Remesero" DataContext="{Binding Remesero}">
+          <StackPanel>
+            <CheckBox Content="Externo" IsChecked="{Binding EsExterno}" Margin="0,0,0,6"
+                      Visibility="{Binding PermitirExterno, Converter={StaticResource BoolToVis}}" />
+            <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Opciones}"
+                      DisplayMemberPath="Nombre" SelectedItem="{Binding Seleccion}"
+                      Visibility="{Binding EsPropio, Converter={StaticResource BoolToVis}}" />
+            <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="{Binding Longitud}"
+                     Text="{Binding Texto, UpdateSourceTrigger=PropertyChanged}"
+                     Visibility="{Binding EsExterno, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </controls:FormField>
+
+        <controls:FormField Etiqueta="Supervisor (opcional)" DataContext="{Binding Supervisor}">
+          <StackPanel>
+            <CheckBox Content="Externo" IsChecked="{Binding EsExterno}" Margin="0,0,0,6"
+                      Visibility="{Binding PermitirExterno, Converter={StaticResource BoolToVis}}" />
+            <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Opciones}"
+                      DisplayMemberPath="Nombre" SelectedItem="{Binding Seleccion}"
+                      Visibility="{Binding EsPropio, Converter={StaticResource BoolToVis}}" />
+            <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="{Binding Longitud}"
+                     Text="{Binding Texto, UpdateSourceTrigger=PropertyChanged}"
+                     Visibility="{Binding EsExterno, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </controls:FormField>
+
+      </StackPanel>
+    </Grid>
 
     <controls:FormField Etiqueta="Inicio de carga (fecha y hora)" Requerido="True" Margin="0,12,0,0">
       <WrapPanel>

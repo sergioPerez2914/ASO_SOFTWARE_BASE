@@ -31,13 +31,15 @@
       </StackPanel>
 
       <StackPanel Grid.Column="2">
-        <controls:FormField Etiqueta="Monto">
+        <controls:FormField Etiqueta="{Binding EtiquetaMonto}">
           <TextBox Style="{StaticResource FormTextBoxStyle}"
+                   IsReadOnly="{Binding ImporteHistorico}"
                    Text="{Binding Monto, UpdateSourceTrigger=PropertyChanged}" />
         </controls:FormField>
       </StackPanel>
     </Grid>
 
+    <TextBlock Text="{Binding ReferenciaTexto}" TextWrapping="Wrap" Margin="0,6,0,0" />
     <controls:FormField Etiqueta="Descripción">
       <TextBox Style="{StaticResource FormTextBoxStyle}"
                AcceptsReturn="True" MinLines="2" TextWrapping="Wrap"

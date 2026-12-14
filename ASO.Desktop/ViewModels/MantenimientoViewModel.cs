@@ -30,6 +30,7 @@ public sealed class MantenimientoViewModel : PantallaViewModelBase
     private const string FiltroTodos = "Todos";
 
     private readonly MantenimientoService _servicio;
+    private readonly BancoService _banco;
     private readonly IMantenimientoRegistroDataSource _registrosFuente;
     private readonly IActivoFlotaDataSource _activosFuente;
     private readonly IRemesaDataSource _remesas;
@@ -48,8 +49,8 @@ public sealed class MantenimientoViewModel : PantallaViewModelBase
         _registrosFuente = DataSourceFactory.CrearMantenimientos();
         _activosFuente = DataSourceFactory.CrearActivosFlota();
         _remesas = DataSourceFactory.CrearRemesas();
-        _servicio = new MantenimientoService(_registrosFuente, _activosFuente,
-            DataSourceFactory.CrearReglasMantenimiento(), DataSourceFactory.CrearEventosOperacion(), _remesas, _sesion);
+        _banco = new BancoService(DataSourceFactory.CrearMovimientosBanco(), DataSourceFactory.CrearCuentasBancarias(), _sesion);
+        _servicio = DataSourceFactory.CrearServicioMantenimiento(_sesion, _banco);
         _dialogos = new ServicioDialogo();
 
         // El filtro debe tener valor ANTES de cablear la vista: agregar el SortDescription
@@ -58,7 +59,7 @@ public sealed class MantenimientoViewModel : PantallaViewModelBase
             .OrderBy(a => a.Codigo).Select(a => new OpcionActivo(a))];
         _activoFiltro = OpcionesActivo[0];
 
-        Registros = new ObservableCollection<MantenimientoRegistro>(_registrosFuente.GetAll());
+        Registros = new ObservableCollection<MantenimientoRegistro>(CargarRegistros());
         RegistrosView = CollectionViewSource.GetDefaultView(Registros);
         RegistrosView.Filter = Filtrar;
         RegistrosView.SortDescriptions.Add(
@@ -70,6 +71,9 @@ public sealed class MantenimientoViewModel : PantallaViewModelBase
         RegistrarDesdeRecomendacionCommand = new RelayCommand<RecomendacionMantenimiento>(
             r => Registrar(r.Activo, r.Regla.Revision),
             _ => _sesion.Puede("Mantenimiento.Registrar"));
+
+        PagarReparacionCommand = new RelayCommand(PagarReparacion, () =>
+            RegistroSeleccionado is { PagoDirecto: true, EstadoPagoTexto: "Pendiente de pago" } && _sesion.Puede(Permisos.Finanzas.Pagar));
 
         CambiarFiltroTipoCommand = new RelayCommand<string>(filtro =>
         {
@@ -83,6 +87,14 @@ public sealed class MantenimientoViewModel : PantallaViewModelBase
     // --- Encabezado ---
 
     public ICommand RegistrarCommand { get; }
+    public ICommand PagarReparacionCommand { get; }
+
+    private MantenimientoRegistro? _registroSeleccionado;
+    public MantenimientoRegistro? RegistroSeleccionado
+    {
+        get => _registroSeleccionado;
+        set { if (SetProperty(ref _registroSeleccionado, value)) CommandManager.InvalidateRequerySuggested(); }
+    }
     public ICommand RegistrarDesdeRecomendacionCommand { get; }
     public ICommand CambiarFiltroTipoCommand { get; }
 
@@ -142,7 +154,7 @@ public sealed class MantenimientoViewModel : PantallaViewModelBase
     private void Registrar(ActivoFlota? preseleccionado, string? descripcionSugerida)
     {
         var editor = new MantenimientoEditorViewModel(new MantenimientoRegistro(),
-            [.. _activosFuente.GetAll().OrderBy(a => a.Codigo)], _remesas,
+            [.. _activosFuente.GetAll().OrderBy(a => a.Codigo)], _remesas, _banco, _dialogos,
             preseleccionado, descripcionSugerida);
 
         if (!_dialogos.MostrarEditor(editor))
@@ -152,7 +164,7 @@ public sealed class MantenimientoViewModel : PantallaViewModelBase
         {
             // Guardar dispara la recarga de la pantalla, que repuebla los registros y vuelve a
             // calcular las revisiones pendientes.
-            _servicio.Registrar(editor.ObtenerResultado());
+            _servicio.Registrar(editor.ObtenerResultado(), editor.Compra, editor.Salidas, editor.Pago);
         }
         catch (InvalidOperationException ex)
         {
@@ -164,10 +176,58 @@ public sealed class MantenimientoViewModel : PantallaViewModelBase
     public override void Recargar()
     {
         Registros.Clear();
-        foreach (var registro in _registrosFuente.GetAll())
+        foreach (var registro in CargarRegistros())
             Registros.Add(registro);
 
         RecalcularRecomendaciones();
+    }
+
+    private void PagarReparacion()
+    {
+        if (RegistroSeleccionado is not { } registro)
+            return;
+        var editor = MantenimientoEditorViewModel.CrearEditorPago(registro, _banco, _dialogos);
+        if (!_dialogos.MostrarEditor(editor))
+            return;
+
+        try
+        {
+            _banco.RegistrarPagoMantenimiento(registro, editor.Resultado, _sesion.UsuarioActual?.Id ?? 0);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _dialogos.Informar("Mantenimiento", ex.Message);
+        }
+    }
+
+    private MantenimientoRegistro[] CargarRegistros()
+    {
+        var registros = _registrosFuente.GetAll().ToArray();
+        var pagos = registros.Any(r => r.PagoDirecto)
+            ? DataSourceFactory.CrearMovimientosBanco().GetAll().Where(m => m.Origen == OrigenMovimiento.Mantenimiento &&
+                m.Estado != EstadoMovimientoBanco.Anulado).Select(m => m.OrigenId).ToHashSet()
+            : [];
+        var cuentas = registros.Any(r => r.FacturaProveedorId.HasValue)
+            ? DataSourceFactory.CrearFacturasProveedor().GetAll().ToDictionary(f => f.Id, f => f.EstadoTexto)
+            : [];
+        var extras = registros.Any(r => r.EmpleadoId.HasValue && r.CostoManoObra is > 0)
+            ? DataSourceFactory.CrearLiquidaciones().GetAll().Where(l => l.Estado != EstadoLiquidacion.Anulada)
+                .SelectMany(l => l.Lineas.Where(linea => linea.MantenimientoId.HasValue)
+                    .Select(linea => (Id: linea.MantenimientoId!.Value, Liquidacion: l)))
+                .GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First().Liquidacion)
+            : [];
+        foreach (var registro in registros)
+        {
+            if (registro.PagoDirecto)
+                registro.EstadoPagoTexto = pagos.Contains(registro.Id) ? "Pagado" : "Pendiente de pago";
+            else if (registro.FacturaProveedorId is { } cuenta)
+                registro.EstadoPagoTexto = $"Cuenta Nº {cuenta} · {cuentas.GetValueOrDefault(cuenta) ?? "Sin estado"}";
+            else if (registro.EmpleadoId.HasValue && registro.CostoManoObra is > 0)
+                registro.EstadoPagoTexto = extras.TryGetValue(registro.Id, out var liquidacion)
+                    ? $"Nómina Nº {liquidacion.Id} · {liquidacion.EstadoTexto}"
+                    : $"Extra pendiente · {Dinero.Texto(registro.CostoManoObra.Value, Moneda.USD)}";
+        }
+        return registros;
     }
 
     private void RecalcularRecomendaciones()

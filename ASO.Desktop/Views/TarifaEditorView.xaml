@@ -54,7 +54,7 @@
       </StackPanel>
 
       <StackPanel Grid.Column="2">
-        <controls:FormField Etiqueta="Monto por unidad">
+        <controls:FormField Etiqueta="Monto por unidad (USD)">
           <TextBox Style="{StaticResource FormTextBoxStyle}"
                    Text="{Binding Monto, UpdateSourceTrigger=PropertyChanged}" />
         </controls:FormField>

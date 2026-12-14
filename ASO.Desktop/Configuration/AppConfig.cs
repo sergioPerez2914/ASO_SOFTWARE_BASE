@@ -67,6 +67,16 @@ public static class AppConfig
             "No se encontro la cadena de conexion 'AsoDb'. " +
             "Revisa appsettings.json o crea appsettings.local.json a partir de appsettings.local.example.json.");
 
+    internal static string CarpetaRespaldos => RutaDeRespaldo("Carpeta", "Respaldos");
+
+    internal static string RegistroRespaldos => RutaDeRespaldo("Registro", "respaldos.log");
+
+    private static string RutaDeRespaldo(string clave, string porDefecto)
+    {
+        var ruta = _config[$"Respaldos:{clave}"];
+        return Path.GetFullPath(string.IsNullOrWhiteSpace(ruta) ? porDefecto : ruta, CarpetaMaquina);
+    }
+
     /// <summary>
     /// Cuanto puede superar un vale al promedio historico del activo antes de marcarse como
     /// consumo anomalo, en fraccion (0,25 = 25 %). Clave "Combustible:UmbralAlertaConsumo".

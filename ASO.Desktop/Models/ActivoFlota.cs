@@ -3,14 +3,15 @@ using ASO.Desktop.Controls;
 
 namespace ASO.Desktop.Models;
 
-/// <summary>Clase de activo. Chuto y Remolque son unidades de transporte.</summary>
+/// <summary>Clase de activo. Chuto, Camión Rígido y Remolque son unidades de transporte.</summary>
 public enum TipoActivo
 {
     Cosechadora = 0,
     Tractor = 1,
     Alzadora = 2,
     Chuto = 4,
-    Remolque = 5
+    Remolque = 5,
+    CamionRigido = 6
 }
 
 /// <summary>Situación operativa del activo. No es dato de ficha: se cambia por comando.</summary>
@@ -51,7 +52,8 @@ public class ActivoFlota : IEntidad<int>, IDeOrganizacion
     public bool EsDeTerceros { get; set; }
     public string Propietario { get; set; } = string.Empty;
 
-    public bool EsTransporte => Tipo is TipoActivo.Chuto or TipoActivo.Remolque;
+    public static bool EsVehiculoMotorizado(TipoActivo tipo) => tipo is TipoActivo.Chuto or TipoActivo.CamionRigido;
+    public bool EsTransporte => EsVehiculoMotorizado(Tipo) || Tipo == TipoActivo.Remolque;
     public bool TieneInstrumento => Tipo != TipoActivo.Remolque;
 
     public string TipoTexto => Tipo switch
@@ -60,6 +62,7 @@ public class ActivoFlota : IEntidad<int>, IDeOrganizacion
         TipoActivo.Tractor => "Tractor",
         TipoActivo.Alzadora => "Alzadora",
         TipoActivo.Chuto => "Chuto",
+        TipoActivo.CamionRigido => "Camión Rígido",
         TipoActivo.Remolque => "Remolque",
         _ => Tipo.ToString()
     };
@@ -72,6 +75,7 @@ public class ActivoFlota : IEntidad<int>, IDeOrganizacion
     };
 
     public string Etiqueta => EsTransporte ? $"{Codigo} · {Placa}" : $"{Codigo} · {Marca} {Modelo}";
+    public string EtiquetaTransporte => $"{TipoTexto} · {Etiqueta}";
 
     public string UsoTexto => this switch
     {
@@ -86,7 +90,7 @@ public class ActivoFlota : IEntidad<int>, IDeOrganizacion
         TipoActivo.Cosechadora => Iconos.Cosechadora,
         TipoActivo.Tractor => Iconos.Tractor,
         TipoActivo.Alzadora => Iconos.Alzadora,
-        TipoActivo.Chuto => Iconos.Camion,
+        TipoActivo.Chuto or TipoActivo.CamionRigido => Iconos.Camion,
         _ => Iconos.Vehiculo
     };
 

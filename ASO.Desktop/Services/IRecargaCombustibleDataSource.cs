@@ -10,4 +10,5 @@ namespace ASO.Desktop.Services;
 public interface IRecargaCombustibleDataSource : ICrudDataSource<RecargaCombustible, int>
 {
     IEnumerable<RecargaCombustible> GetByStockCombustible(int stockCombustibleId);
+    RecargaCombustible RegistrarConFactura(RecargaCombustible recarga, FacturaProveedor? factura, int? existenteId);
 }

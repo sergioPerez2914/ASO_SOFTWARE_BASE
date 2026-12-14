@@ -14,4 +14,6 @@ public interface ISalidaInventarioDataSource : ICrudDataSource<SalidaInventario,
 
     /// <summary>Salidas cargadas a un activo: alimentan su hoja de vida.</summary>
     IEnumerable<SalidaInventario> GetByActivo(int activoId);
+    SalidaInventario Confirmar(int id, bool forzarStock);
+    SalidaInventario Anular(int id, string motivo);
 }

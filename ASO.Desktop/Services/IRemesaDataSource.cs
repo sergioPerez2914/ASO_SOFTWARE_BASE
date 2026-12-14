@@ -12,9 +12,9 @@ public interface IRemesaDataSource : ICrudDataSource<Remesa, int>
     IEnumerable<Remesa> ObtenerPorMaquina(int activoId);
     IEnumerable<Remesa> ObtenerRecorridosPorRemolque(int remolqueId);
     IReadOnlyList<BoletoPesaje> ObtenerBoletosPesaje(int remesaId);
-    byte[]? ObtenerFotoBoleto(int remesaId, UnidadBoletoPesaje unidad);
-    void GuardarFotoBoleto(int remesaId, UnidadBoletoPesaje unidad, byte[] contenido);
-    void GuardarOperacion(Remesa original, Remesa actualizada, decimal? odometro = null,
+    byte[]? ObtenerFotoBoleto(int remesaId, UnidadPesaje unidad);
+    void GuardarFotoBoleto(int remesaId, UnidadPesaje unidad, byte[] contenido);
+    void GuardarOperacion(Remesa original, Remesa actualizada,
         EventoOperacion? evento = null, BoletoPesaje? boletoPesaje = null);
     bool LiberarFactura(int remesaId, int facturaId);
 }

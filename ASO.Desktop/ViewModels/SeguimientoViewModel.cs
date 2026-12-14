@@ -125,7 +125,7 @@ public sealed class SeguimientoViewModel : PantallaViewModelBase
                || Contiene(remesa.FincaCodigoCam, texto)
                || Contiene(remesa.FincaNombre, texto)
                || Contiene(remesa.VehiculoPlaca, texto)
-               || Contiene(remesa.RemolquePlaca ?? string.Empty, texto);
+               || Contiene(remesa.PlacasRemolques, texto);
     }
 
     private static bool Contiene(string valor, string texto)

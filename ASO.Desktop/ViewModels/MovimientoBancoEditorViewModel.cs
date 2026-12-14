@@ -34,6 +34,7 @@ public sealed class MovimientoBancoEditorViewModel : CrudEditorViewModelBase<Mov
         CategoriaSeleccionada = original.Categoria;
 
         _cuentaSeleccionada = BuscarCuenta(original.CuentaId) ?? (cuentas.Count == 1 ? cuentas[0] : null);
+        CargarTasa();
     }
 
     public override string Titulo =>
@@ -72,7 +73,14 @@ public sealed class MovimientoBancoEditorViewModel : CrudEditorViewModelBase<Mov
     public CuentaBancaria? CuentaSeleccionada
     {
         get => _cuentaSeleccionada;
-        set => SetProperty(ref _cuentaSeleccionada, value);
+        set
+        {
+            if (SetProperty(ref _cuentaSeleccionada, value))
+            {
+                OnPropertyChanged(nameof(MonedaTexto));
+                OnPropertyChanged(nameof(TasaTexto));
+            }
+        }
     }
 
     /// <summary>
@@ -114,24 +122,58 @@ public sealed class MovimientoBancoEditorViewModel : CrudEditorViewModelBase<Mov
     public string Monto
     {
         get => _monto;
-        set => SetProperty(ref _monto, value);
+        set { if (SetProperty(ref _monto, value)) OnPropertyChanged(nameof(TasaTexto)); }
     }
 
     private DateTime _fecha = DateTime.Today;
     public DateTime Fecha
     {
         get => _fecha;
-        set => SetProperty(ref _fecha, value);
+        set
+        {
+            if (SetProperty(ref _fecha, value))
+                CargarTasa();
+        }
+    }
+
+    private TasaBcvDia? _tasa;
+    public string MonedaTexto => CuentaSeleccionada?.Moneda ?? string.Empty;
+    private bool ConservaTasaOriginal => _original.TasaBcvAplicada.HasValue && Fecha.Date == _original.Fecha.Date &&
+        Dinero.MonedaCuenta(CuentaSeleccionada?.Moneda) == _original.MonedaReal &&
+        decimal.TryParse(Monto, out var monto) && monto == _original.Monto;
+    public string TasaTexto => ConservaTasaOriginal ? $"BCV aplicado: {_original.TasaBcvTexto}"
+        : _tasa?.Texto ?? $"Falta confirmar la tasa BCV del {Fecha:dd/MM/yyyy}.";
+
+    private void CargarTasa()
+    {
+        try { _tasa = BancoService.ExigirTasa(Fecha); }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+            _tasa = null;
+        }
+        OnPropertyChanged(nameof(TasaTexto));
     }
 
     protected override bool Validar(out string? error)
     {
-        if (!decimal.TryParse(Monto, out var monto) || monto <= 0)
+        if (!decimal.TryParse(Monto, out var monto) || monto <= 0 || monto != Dinero.Redondear(monto))
         {
             error = "El monto debe ser un número mayor que cero.";
             return false;
         }
 
+        if (Dinero.MonedaCuenta(CuentaSeleccionada?.Moneda) is null || (!ConservaTasaOriginal && _tasa is null))
+        {
+            error = Dinero.MonedaCuenta(CuentaSeleccionada?.Moneda) is null
+                ? "Selecciona una cuenta en Bs. o USD." : TasaTexto;
+            return false;
+        }
+        if (!ConservaTasaOriginal)
+        {
+            try { BancoService.ExigirTasa(Fecha, _tasa); }
+            catch (InvalidOperationException ex) { error = ex.Message; return false; }
+        }
         return _servicio.Validar(ObtenerResultado(), out error);
     }
 
@@ -144,6 +186,13 @@ public sealed class MovimientoBancoEditorViewModel : CrudEditorViewModelBase<Mov
         movimiento.Fecha = Fecha.Date;
         movimiento.Tipo = EsSalida ? TipoMovimientoBanco.Salida : TipoMovimientoBanco.Entrada;
         movimiento.Monto = decimal.TryParse(Monto, out var monto) ? monto : 0m;
+        movimiento.MonedaReal = Dinero.MonedaCuenta(CuentaSeleccionada?.Moneda);
+        if (!ConservaTasaOriginal)
+        {
+            movimiento.TasaBcvAplicada = _tasa?.Valor;
+            movimiento.FechaTasaBcv = _tasa?.Fecha;
+            movimiento.FechaFuenteBcv = _tasa?.FechaFuente;
+        }
         movimiento.Concepto = Concepto.Trim();
         movimiento.Referencia = Referencia.Trim();
         movimiento.Categoria = CategoriaSeleccionada;

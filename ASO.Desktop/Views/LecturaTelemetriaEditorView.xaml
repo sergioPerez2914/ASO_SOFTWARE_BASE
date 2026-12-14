@@ -6,7 +6,7 @@
   <StackPanel>
     <TextBlock Text="{Binding Activo}" TextWrapping="Wrap"
                Style="{StaticResource FormValorCalculadoStyle}" />
-    <controls:FormField Etiqueta="{Binding Instrumento}" Requerido="True">
+    <controls:FormField Etiqueta="{Binding Instrumento}" Ayuda="{Binding ReferenciaLectura}" Requerido="True">
       <TextBox Style="{StaticResource FormTextBoxStyle}"
                Text="{Binding Lectura, UpdateSourceTrigger=PropertyChanged}" />
     </controls:FormField>

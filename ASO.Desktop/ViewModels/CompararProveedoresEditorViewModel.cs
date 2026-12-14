@@ -36,11 +36,8 @@ public sealed class NecesidadCobertura
 /// que <see cref="ComprasService.CrearDesdeRequisicion"/> arma la orden — ya completa, lista para
 /// que "Órdenes de compra" solo la autorice.
 ///
-/// Una necesidad de la requisición (p. ej. "150 L de un grado de lubricante") puede cubrirse con
-/// VARIAS líneas de compra — distintas marcas o presentaciones del mismo proveedor, cada una con su
-/// propia cantidad y precio — así que "Agregar línea" no arma la grilla 1:1 con la requisición: el
-/// usuario elige contra qué necesidad va cada línea, y el panel "Necesidades" muestra cuánto lleva
-/// cubierto cada una, solo como referencia.
+/// Una necesidad puede cubrirse con varias líneas de compra. El panel de necesidades muestra
+/// la cobertura en la unidad de cada artículo.
 ///
 /// Cada cotización se guarda al agregarla, no al cerrar el editor: así el historial de precios
 /// comparados queda aunque, al final, no se arme la orden en ese mismo momento.
@@ -49,7 +46,6 @@ public sealed class CompararProveedoresEditorViewModel : CrudEditorViewModelBase
 {
     private readonly IProveedorDataSource _proveedores;
     private readonly ICotizacionProveedorDataSource _cotizacionesFuente;
-    private readonly IMarcaLubricanteDataSource _marcasLubricante;
     private readonly ComprasService _servicio;
     private readonly IServicioDialogo _dialogos;
     private readonly ISesionActual _sesion;
@@ -57,7 +53,6 @@ public sealed class CompararProveedoresEditorViewModel : CrudEditorViewModelBase
     public CompararProveedoresEditorViewModel(Requisicion requisicion,
                                               IProveedorDataSource proveedores,
                                               ICotizacionProveedorDataSource cotizacionesFuente,
-                                              IMarcaLubricanteDataSource marcasLubricante,
                                               ComprasService servicio,
                                               IServicioDialogo dialogos,
                                               ISesionActual sesion)
@@ -65,7 +60,6 @@ public sealed class CompararProveedoresEditorViewModel : CrudEditorViewModelBase
         Requisicion = requisicion;
         _proveedores = proveedores;
         _cotizacionesFuente = cotizacionesFuente;
-        _marcasLubricante = marcasLubricante;
         _servicio = servicio;
         _dialogos = dialogos;
         _sesion = sesion;
@@ -77,21 +71,15 @@ public sealed class CompararProveedoresEditorViewModel : CrudEditorViewModelBase
         Cotizaciones = new ObservableCollection<CotizacionProveedor>(
             cotizacionesFuente.GetByRequisicion(requisicion.Id));
 
-        MarcasLubricante = new ObservableCollection<MarcaLubricante>(
-            marcasLubricante.GetAll().Where(m => m.Activo).OrderBy(m => m.Nombre));
 
         LineasCotizacion = new ObservableCollection<CotizacionProveedorLinea>();
 
         NecesidadSeleccionada = Requisicion.Lineas.FirstOrDefault();
-        MarcaLineaSeleccionada = MarcasLubricante.FirstOrDefault();
-        ClaseLubricanteLineaSeleccionada = Lubricante.Tipos[0];
-        PresentacionLineaSeleccionada = Lubricante.Presentaciones[0];
 
         AgregarLineaCotizacionCommand = new RelayCommand(AgregarLineaCotizacion);
         QuitarLineaCotizacionCommand = new RelayCommand<CotizacionProveedorLinea>(QuitarLineaCotizacion);
         AgregarCotizacionCommand = new RelayCommand(AgregarCotizacion);
         NuevoProveedorCommand = new RelayCommand(NuevoProveedor, () => _sesion.Puede(Permisos.Proveedores.Crear));
-        NuevoMarcaCommand = new RelayCommand(NuevoMarca, () => _sesion.Puede(Permisos.Lubricantes.Crear));
 
         RecalcularCobertura();
 
@@ -112,10 +100,7 @@ public sealed class CompararProveedoresEditorViewModel : CrudEditorViewModelBase
     /// mismo — se reinicia después de cada "Agregar cotización" para cotizar al siguiente.</summary>
     public ObservableCollection<CotizacionProveedorLinea> LineasCotizacion { get; private set; }
 
-    public ObservableCollection<MarcaLubricante> MarcasLubricante { get; }
 
-    public IReadOnlyList<string> ClasesLubricante => Lubricante.Tipos;
-    public IReadOnlyList<string> Presentaciones => Lubricante.Presentaciones;
 
     /// <summary>Panel de solo lectura: pedido vs. cubierto por cada línea de la requisición, con
     /// las líneas de compra agregadas hasta ahora. Se reconstruye entero en cada Agregar/Quitar —
@@ -126,7 +111,6 @@ public sealed class CompararProveedoresEditorViewModel : CrudEditorViewModelBase
     public ICommand QuitarLineaCotizacionCommand { get; }
     public ICommand AgregarCotizacionCommand { get; }
     public ICommand NuevoProveedorCommand { get; }
-    public ICommand NuevoMarcaCommand { get; }
 
     private void NuevoProveedor()
     {
@@ -137,17 +121,6 @@ public sealed class CompararProveedoresEditorViewModel : CrudEditorViewModelBase
         var nuevo = _proveedores.Add(editor.ObtenerResultado());
         Proveedores.Add(nuevo);
         ProveedorLineaSeleccionado = nuevo;
-    }
-
-    private void NuevoMarca()
-    {
-        var editor = new MarcaLubricanteEditorViewModel();
-        if (!_dialogos.MostrarEditor(editor))
-            return;
-
-        var nueva = _marcasLubricante.Add(editor.ObtenerResultado());
-        MarcasLubricante.Add(nueva);
-        MarcaLineaSeleccionada = nueva;
     }
 
     private Proveedor? _proveedorLineaSeleccionado;
@@ -173,15 +146,11 @@ public sealed class CompararProveedoresEditorViewModel : CrudEditorViewModelBase
         {
             if (SetProperty(ref _necesidadSeleccionada, value))
             {
-                OnPropertyChanged(nameof(EsNecesidadLubricante));
                 OnPropertyChanged(nameof(EsNecesidadRepuestoSinCatalogar));
                 OnPropertyChanged(nameof(EtiquetaCantidadLinea));
             }
         }
     }
-
-    public bool EsNecesidadLubricante =>
-        NecesidadSeleccionada?.TipoCombustibleSolicitado == TipoCombustible.Lubricante;
 
     /// <summary>La necesidad pide un repuesto que todavía no resolvió a un artículo del catálogo
     /// (se escribió como descripción libre en la Requisición) — hay que elegirlo o crearlo acá,
@@ -190,68 +159,9 @@ public sealed class CompararProveedoresEditorViewModel : CrudEditorViewModelBase
         NecesidadSeleccionada?.TipoInsumo == TipoInsumo.Repuesto
         && string.IsNullOrWhiteSpace(NecesidadSeleccionada?.ArticuloCodigo);
 
-    /// <summary>Aclara en qué unidad se está pidiendo la cantidad de la línea — mismo criterio que
-    /// <see cref="RequisicionEditorViewModel.EtiquetaCantidad"/>, para que "Cantidad" nunca quede
-    /// ambiguo entre litros y unidades de repuesto.</summary>
-    public string EtiquetaCantidadLinea => NecesidadSeleccionada?.TipoInsumo == TipoInsumo.Combustible
-        ? "Cantidad (litros)"
-        : "Cantidad (unidades)";
-
-    private MarcaLubricante? _marcaLineaSeleccionada;
-    public MarcaLubricante? MarcaLineaSeleccionada
-    {
-        get => _marcaLineaSeleccionada;
-        set => SetProperty(ref _marcaLineaSeleccionada, value);
-    }
-
-    private string _claseLubricanteLineaSeleccionada = string.Empty;
-    public string ClaseLubricanteLineaSeleccionada
-    {
-        get => _claseLubricanteLineaSeleccionada;
-        set => SetProperty(ref _claseLubricanteLineaSeleccionada, value);
-    }
-
-    private string _presentacionLineaSeleccionada = string.Empty;
-    public string PresentacionLineaSeleccionada
-    {
-        get => _presentacionLineaSeleccionada;
-        set => SetProperty(ref _presentacionLineaSeleccionada, value);
-    }
-
-    private string _litrosPorEnvaseLineaTexto = string.Empty;
-    public string LitrosPorEnvaseLineaTexto
-    {
-        get => _litrosPorEnvaseLineaTexto;
-        set
-        {
-            if (SetProperty(ref _litrosPorEnvaseLineaTexto, value))
-                OnPropertyChanged(nameof(EquivalenciaLineaTexto));
-        }
-    }
-
-    private string _unidadesLineaTexto = string.Empty;
-    /// <summary>Cuántos envases de <see cref="PresentacionLineaSeleccionada"/> se compran. Junto
-    /// con <see cref="LitrosPorEnvaseLineaTexto"/> sirve para no tener que calcular a mano cuántos
-    /// litros son — si se completan los dos y se deja "Cantidad" vacío, "Agregar línea" calcula
-    /// la cantidad sola (envases × litros por envase). Sigue siendo posible escribir "Cantidad"
-    /// directo si no se sabe con precisión cuántos envases entran.</summary>
-    public string UnidadesLineaTexto
-    {
-        get => _unidadesLineaTexto;
-        set
-        {
-            if (SetProperty(ref _unidadesLineaTexto, value))
-                OnPropertyChanged(nameof(EquivalenciaLineaTexto));
-        }
-    }
-
-    /// <summary>Vista previa en vivo de "envases × litros por envase", para que la relación entre
-    /// los dos campos sea visible antes de agregar la línea.</summary>
-    public string EquivalenciaLineaTexto =>
-        decimal.TryParse(UnidadesLineaTexto, out var unidades) && unidades > 0
-        && decimal.TryParse(LitrosPorEnvaseLineaTexto, out var litrosPorEnvase) && litrosPorEnvase > 0
-            ? $"= {unidades * litrosPorEnvase:N2} L"
-            : string.Empty;
+    public string EtiquetaCantidadLinea => NecesidadSeleccionada?.UnidadTexto is { Length: > 0 } unidad
+        ? $"Cantidad ({unidad})"
+        : "Cantidad";
 
     private string _cantidadLineaTexto = string.Empty;
     public string CantidadLineaTexto
@@ -264,7 +174,10 @@ public sealed class CompararProveedoresEditorViewModel : CrudEditorViewModelBase
     /// Igual que el resto de la app, no se refresca solo mientras se escriben los precios línea
     /// por línea (los modelos no implementan INotifyPropertyChanged) — se recalcula al agregar o
     /// quitar una línea, y al terminar de agregar una cotización.</summary>
-    public string TotalLineasCotizacionTexto => LineasCotizacion.Sum(l => l.Subtotal).ToString("N2");
+    private TasaBcvDia? _tasaCotizacion = ReferenciaMonetaria.DeFecha(ReferenciaMonetaria.Hoy);
+    public string TotalLineasCotizacionTexto => Dinero.ConReferencia(LineasCotizacion.Sum(l => l.Subtotal),
+        Moneda.USD, _tasaCotizacion?.Valor, _tasaCotizacion?.Fecha);
+    public void RefrescarTotal() => OnPropertyChanged(nameof(TotalLineasCotizacionTexto));
 
     private CotizacionProveedor? _ganadoraSeleccionada;
     public CotizacionProveedor? GanadoraSeleccionada
@@ -294,21 +207,15 @@ public sealed class CompararProveedoresEditorViewModel : CrudEditorViewModelBase
             return;
         }
 
-        var hayUnidades = decimal.TryParse(UnidadesLineaTexto, out var unidades) && unidades > 0;
-        var hayLitrosPorEnvase = decimal.TryParse(LitrosPorEnvaseLineaTexto, out var litrosPorEnvase) && litrosPorEnvase > 0;
-        var hayCantidad = decimal.TryParse(CantidadLineaTexto, out var cantidad) && cantidad > 0;
-
-        if (!hayCantidad && hayUnidades && hayLitrosPorEnvase)
+        if (necesidad.TipoCombustibleSolicitado == TipoCombustible.Lubricante)
         {
-            // No hizo falta calcular a mano "cuántos litros son": si se sabe cuántos envases se
-            // compran y cuánto trae cada uno, la cantidad sale sola.
-            cantidad = unidades * litrosPorEnvase;
-            hayCantidad = true;
+            ErrorValidacion = ComprasService.CompraLubricanteAnterior;
+            return;
         }
 
-        if (!hayCantidad)
+        if (!decimal.TryParse(CantidadLineaTexto, out var cantidad) || !ComprasService.CantidadValida(cantidad))
         {
-            ErrorValidacion = "Indique la cantidad de la línea, o los envases y litros por envase para calcularla.";
+            ErrorValidacion = "Indica una cantidad positiva con hasta dos decimales.";
             return;
         }
 
@@ -317,7 +224,6 @@ public sealed class CompararProveedoresEditorViewModel : CrudEditorViewModelBase
             RequisicionLineaIndex = Requisicion.Lineas.IndexOf(necesidad),
             TipoInsumo = necesidad.TipoInsumo,
             TipoCombustibleSolicitado = necesidad.TipoCombustibleSolicitado,
-            TipoLubricante = necesidad.TipoLubricante,
             ArticuloCodigo = necesidad.ArticuloCodigo,
             ArticuloNombre = necesidad.ArticuloNombre,
             ActivoId = necesidad.ActivoId,
@@ -327,28 +233,7 @@ public sealed class CompararProveedoresEditorViewModel : CrudEditorViewModelBase
             PrecioUnitario = 0m
         };
 
-        if (EsNecesidadLubricante)
-        {
-            if (MarcaLineaSeleccionada is not { } marca)
-            {
-                ErrorValidacion = "Seleccione la marca del lubricante.";
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(PresentacionLineaSeleccionada))
-            {
-                ErrorValidacion = "Seleccione la presentación del lubricante.";
-                return;
-            }
-
-            linea.MarcaLubricanteId = marca.Id;
-            linea.MarcaLubricanteNombre = marca.Nombre;
-            linea.ClaseLubricante = ClaseLubricanteLineaSeleccionada;
-            linea.Presentacion = PresentacionLineaSeleccionada;
-            linea.LitrosPorEnvase = hayLitrosPorEnvase ? litrosPorEnvase : null;
-            linea.Unidades = hayUnidades ? unidades : null;
-        }
-        else if (EsNecesidadRepuestoSinCatalogar)
+        if (EsNecesidadRepuestoSinCatalogar)
         {
             // La necesidad solo traía una descripción libre (se escribió sin catálogo en la
             // Requisición) — se resuelve sola contra el catálogo (se busca por ese nombre o se
@@ -365,11 +250,6 @@ public sealed class CompararProveedoresEditorViewModel : CrudEditorViewModelBase
 
         ErrorValidacion = null;
         CantidadLineaTexto = string.Empty;
-        UnidadesLineaTexto = string.Empty;
-        LitrosPorEnvaseLineaTexto = string.Empty;
-        // La necesidad, marca, clase y presentación seleccionadas se conservan a propósito: es lo
-        // que permite agregar varias líneas seguidas contra la misma necesidad (otra marca u otro
-        // envase) sin volver a elegir todo desde cero.
     }
 
     private void QuitarLineaCotizacion(CotizacionProveedorLinea? linea)
@@ -422,13 +302,18 @@ public sealed class CompararProveedoresEditorViewModel : CrudEditorViewModelBase
             return;
         }
 
+        var fecha = ReferenciaMonetaria.Hoy;
+        _tasaCotizacion = ReferenciaMonetaria.DeFecha(fecha);
         var cotizacion = _cotizacionesFuente.Add(new CotizacionProveedor
         {
+            MonedaImporte = Moneda.USD,
+            TasaBcvReferencia = _tasaCotizacion?.Valor,
+            FechaBcvReferencia = _tasaCotizacion?.Fecha,
             RequisicionId = Requisicion.Id,
             ProveedorId = proveedor.Id,
             ProveedorNombre = proveedor.Nombre,
             Notas = NotasLineaTexto.Trim(),
-            Fecha = DateTime.Today,
+            Fecha = fecha,
             Lineas = LineasCotizacion.Select(l => l.Clonar()).ToList()
         });
 

@@ -8,6 +8,10 @@
              d:DesignWidth="420">
 
   <StackPanel>
+    <controls:FormField Etiqueta="Destino del gasoil" Requerido="True">
+      <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Destinos}"
+                DisplayMemberPath="EtiquetaDestino" SelectedItem="{Binding Stock}" />
+    </controls:FormField>
     <TextBlock Text="{Binding EspacioTexto}" Style="{StaticResource FormLabelStyle}" />
 
     <Grid>
@@ -27,7 +31,7 @@
       </StackPanel>
 
       <StackPanel Grid.Column="2">
-        <controls:FormField Etiqueta="Costo total (opcional)">
+        <controls:FormField Etiqueta="Costo total en USD (opcional)">
           <TextBox Style="{StaticResource FormTextBoxStyle}"
                    Text="{Binding CostoTexto, UpdateSourceTrigger=PropertyChanged}" />
         </controls:FormField>
@@ -46,6 +50,8 @@
                Text="{Binding ProveedorNombre, UpdateSourceTrigger=PropertyChanged}" />
     </controls:FormField>
 
+    <ContentControl Content="{Binding CuentaPorPagar}" />
+    <TextBlock Text="{Binding ReferenciaCostoTexto}" TextWrapping="Wrap" Margin="0,6,0,0" />
     <controls:FormField Etiqueta="Notas">
       <TextBox Style="{StaticResource FormTextBoxStyle}"
                AcceptsReturn="True" MinLines="2" TextWrapping="Wrap"

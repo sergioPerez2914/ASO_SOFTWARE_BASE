@@ -5,15 +5,7 @@ using ASO.Desktop.Models;
 
 namespace ASO.Desktop.Services;
 
-/// <summary>
-/// Reglas de negocio del mantenimiento de flota: registro de trabajos realizados y cálculo de
-/// recomendaciones de revisión por intervalos.
-///
-/// <see cref="Registrar"/> es el ÚNICO punto de escritura (regla de oro): valida, persiste con
-/// snapshots, actualiza la lectura del activo y, si el trabajo está vinculado a una remesa,
-/// publica el evento de Mantenimiento en su línea de tiempo de Seguimiento — así lo que se
-/// registra en Flota se refleja en Operaciones sin tocar ese módulo.
-/// </summary>
+/// <summary>Registro de trabajos de flota y recomendaciones de revisión por intervalos.</summary>
 public sealed class MantenimientoService
 {
     /// <summary>"Próximo" = 90 % del intervalo consumido.</summary>
@@ -22,26 +14,30 @@ public sealed class MantenimientoService
     private readonly IMantenimientoRegistroDataSource _registros;
     private readonly IActivoFlotaDataSource _activos;
     private readonly IReglaMantenimientoDataSource _reglas;
-    private readonly IEventoOperacionDataSource _eventos;
+    private readonly IEmpleadoDataSource _empleados;
+    private readonly BancoService _banco;
     private readonly IRemesaDataSource _remesas;
     private readonly ISesionActual _sesion;
 
     public MantenimientoService(IMantenimientoRegistroDataSource registros,
                                 IActivoFlotaDataSource activos,
                                 IReglaMantenimientoDataSource reglas,
-                                IEventoOperacionDataSource eventos,
+                                IEmpleadoDataSource empleados,
+                                BancoService banco,
                                 IRemesaDataSource remesas,
                                 ISesionActual sesion)
     {
         _registros = registros;
         _activos = activos;
         _reglas = reglas;
-        _eventos = eventos;
+        _empleados = empleados;
+        _banco = banco;
         _remesas = remesas;
         _sesion = sesion;
     }
 
-    public MantenimientoRegistro Registrar(MantenimientoRegistro registro)
+    public MantenimientoRegistro Registrar(MantenimientoRegistro registro, CompraDirecta? compra,
+        IReadOnlyList<SalidaInventario> salidas, AsientoBanco? asiento)
     {
         if (!_sesion.Puede(Permisos.Mantenimiento.Registrar))
             throw new InvalidOperationException("No tienes permiso para registrar mantenimientos.");
@@ -52,30 +48,51 @@ public sealed class MantenimientoService
         if (activo.EsDeTerceros)
             throw new InvalidOperationException("Los mantenimientos se registran para activos propios.");
 
-        if (string.IsNullOrWhiteSpace(registro.Descripcion))
-            throw new InvalidOperationException("Describa el trabajo realizado.");
+        if (string.IsNullOrWhiteSpace(registro.Descripcion) || registro.Descripcion.Trim().Length > 500)
+            throw new InvalidOperationException("Describe el trabajo realizado en hasta 500 caracteres.");
+        registro.Descripcion = registro.Descripcion.Trim();
 
         if (registro.Fecha > DateTime.Now)
             throw new InvalidOperationException("La fecha del mantenimiento no puede ser futura.");
 
-        if (registro.CostoRepuestos is < 0 || registro.CostoManoObra is < 0)
-            throw new InvalidOperationException("Los costos no pueden ser negativos.");
+        if (registro.CostoManoObra is { } costo &&
+            (costo < 0 || costo >= 10_000_000_000_000_000m || costo != Dinero.Redondear(costo)))
+            throw new InvalidOperationException("Indica un costo no negativo en USD con hasta dos decimales.");
 
-        if (!activo.TieneInstrumento && registro.LecturaUso is not null)
-            throw new InvalidOperationException("El uso del remolque se estima a partir de sus remesas.");
+        if (registro.EsExterno)
+        {
+            if (registro.EmpleadoId.HasValue || salidas.Count != 0 || registro.CostoManoObra is not > 0 ||
+                (compra is null) == (asiento is null) || registro.PagoDirecto != (asiento is not null))
+                throw new InvalidOperationException("Indica el costo del servicio externo y elige una sola forma de pago.");
+            if (compra is not null && !_sesion.Puede(compra.FacturaExistenteId.HasValue
+                    ? Permisos.FacturasProveedor.Editar : Permisos.FacturasProveedor.Crear))
+                throw new InvalidOperationException("No tienes permiso para registrar esa cuenta por pagar.");
+            if (compra is { FacturaExistenteId: null } && compra.Importe != registro.CostoManoObra)
+                throw new InvalidOperationException("El importe de la cuenta debe ser igual al costo del servicio.");
+        }
+        else
+        {
+            if (compra is not null || asiento is not null || registro.PagoDirecto ||
+                registro.EmpleadoId is not { } empleadoId || _empleados.GetById(empleadoId) is not { Activo: true } empleado)
+                throw new InvalidOperationException("Selecciona a un empleado activo para el mantenimiento interno.");
+            registro.RealizadoPor = empleado.Nombre;
+            if (salidas.Count > 0 && (!_sesion.Puede(Permisos.Inventario.RegistrarSalida) ||
+                !_sesion.Puede(Permisos.Inventario.ConfirmarSalida)))
+                throw new InvalidOperationException("No tienes permiso para registrar y confirmar salidas de almacén.");
+        }
+        registro.CostoRepuestos = null;
+        registro.RepuestosUsados = string.Empty;
 
-        var lecturaActual = activo.EsTransporte ? activo.OdometroKm : activo.HorometroHoras;
-        if (registro.LecturaUso is { } lectura && lecturaActual is { } actual && lectura < actual)
-            throw new InvalidOperationException(
-                $"La lectura ({lectura:N0}) no puede ser menor que la actual del activo ({actual:N0}).");
+        if (LecturaInstrumento.ErrorRegistro(activo, registro.LecturaUso) is { } errorLectura)
+            throw new InvalidOperationException(errorLectura);
 
         if (registro.RemesaId is { } remesaId)
         {
             var remesa = _remesas.GetById(remesaId)
                 ?? throw new InvalidOperationException("La remesa vinculada no existe.");
 
-            if ((activo.Tipo == TipoActivo.Chuto && remesa.VehiculoId != activo.Id) ||
-                (activo.Tipo == TipoActivo.Remolque && remesa.RemolqueId != activo.Id))
+            if ((ActivoFlota.EsVehiculoMotorizado(activo.Tipo) && remesa.VehiculoId != activo.Id) ||
+                (activo.Tipo == TipoActivo.Remolque && !remesa.TieneRemolque(activo.Id)))
                 throw new InvalidOperationException(
                     $"La remesa Nº {remesaId} no corresponde a la unidad {activo.Etiqueta}.");
         }
@@ -84,28 +101,46 @@ public sealed class MantenimientoService
         registro.ActivoCodigo = activo.Codigo;
         registro.ActivoEtiqueta = activo.Etiqueta;
         registro.FechaRegistro = DateTime.Now;
-        var guardado = _registros.Add(registro);
+        var tasa = ReferenciaMonetaria.DeFecha(registro.Fecha);
+        if (registro.MonedaImporte is not null and not Moneda.USD)
+            throw new InvalidOperationException("Los costos de mantenimiento deben estar en USD.");
+        registro.MonedaImporte = Moneda.USD;
+        registro.TasaBcvReferencia = tasa?.Valor;
+        registro.FechaBcvReferencia = tasa?.Fecha;
+        var usuarioId = _sesion.UsuarioActual?.Id ?? 0;
+        var factura = compra?.Preparar(registro.Fecha, registro.CostoTotal,
+            $"Mantenimiento {activo.Etiqueta}: {registro.Descripcion}", usuarioId, tasa);
+        var pago = asiento is not null ? _banco.PrepararPagoMantenimiento(registro, asiento, usuarioId) : null;
 
-        // 2. Actualizar la lectura del activo si el trabajo trajo una.
-        if (registro.LecturaUso is { } nuevaLectura)
-            _activos.AvanzarLectura(activo.Id, activo.EsTransporte, nuevaLectura);
-
-        // 3. Publicar el evento en el seguimiento de la remesa vinculada. Lleva el Id del
-        //    registro guardado para que la ficha del evento pueda abrir el trabajo completo.
-        if (registro.RemesaId is { } idRemesa)
+        var movimientos = salidas.Select(salida =>
         {
-            _eventos.Add(new EventoOperacion
+            if (string.IsNullOrWhiteSpace(salida.ArticuloCodigo) || salida.Cantidad <= 0 ||
+                salida.Cantidad != Dinero.Redondear(salida.Cantidad) || salida.Cantidad >= 10_000_000_000_000_000m)
+                throw new InvalidOperationException("Indica un artículo y una cantidad válida con hasta dos decimales.");
+            return new SalidaInventario
             {
-                RemesaId = idRemesa,
-                Tipo = TipoEventoOperacion.Mantenimiento,
-                FechaHora = registro.Fecha,
-                Descripcion = $"{registro.TipoTexto} de {registro.ActivoEtiqueta}: {registro.Descripcion}",
-                Autor = guardado.RealizadoPor,
-                OrigenId = guardado.Id
-            });
-        }
+                ArticuloCodigo = salida.ArticuloCodigo,
+                Cantidad = salida.Cantidad,
+                ActivoId = activo.Id,
+                ActivoEtiqueta = activo.Etiqueta,
+                Fecha = registro.Fecha,
+                Motivo = registro.Descripcion[..Math.Min(registro.Descripcion.Length, 500)],
+                CreadoPorId = usuarioId,
+                FechaCreacion = DateTime.Now
+            };
+        }).ToArray();
 
-        return guardado;
+        var evento = registro.RemesaId is { } idRemesa ? new EventoOperacion
+        {
+            RemesaId = idRemesa,
+            Tipo = TipoEventoOperacion.Mantenimiento,
+            FechaHora = registro.Fecha,
+            Descripcion = $"{registro.TipoTexto} de {registro.ActivoEtiqueta}: {registro.Descripcion}",
+            Autor = registro.RealizadoPor
+        } : null;
+
+        return _registros.RegistrarTrabajo(registro, factura, compra?.FacturaExistenteId,
+            movimientos, pago, evento, activo.EsTransporte);
     }
 
     public IReadOnlyList<MantenimientoRegistro> ObtenerPorActivo(int activoId)

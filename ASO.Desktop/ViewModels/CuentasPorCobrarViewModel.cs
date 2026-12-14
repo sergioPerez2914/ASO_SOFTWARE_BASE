@@ -7,6 +7,7 @@ using ASO.Desktop.Configuration;
 using ASO.Desktop.Models;
 using ASO.Desktop.Navigation;
 using ASO.Desktop.Services;
+using Microsoft.Win32;
 
 namespace ASO.Desktop.ViewModels;
 
@@ -80,13 +81,17 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
 
     private readonly IServicioDialogo _dialogos;
     private readonly ISesionActual _sesionActual;
+    private readonly IFacturaClienteDataSource _facturas;
     private readonly FacturaClienteService _servicio;
     private readonly BancoService _banco;
+    private readonly TasaBcvService _tasas;
 
     private string _filtroEstado = FiltroTodas;
+    private bool _emitiendo;
 
     public CuentasPorCobrarViewModel(Modulo modulo, Submodulo submodulo)
-        : this(modulo, submodulo, DataSourceFactory.CrearFacturasCliente(), new ServicioDialogo(), SesionActual.Instancia)
+        : this(modulo, submodulo, DataSourceFactory.CrearFacturasCliente(), new ServicioDialogo(), SesionActual.Instancia,
+            DataSourceFactory.TasaBcv)
     {
     }
 
@@ -94,16 +99,19 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
                                       Submodulo submodulo,
                                       IFacturaClienteDataSource facturas,
                                       IServicioDialogo dialogos,
-                                      ISesionActual sesion)
+                                      ISesionActual sesion,
+                                      TasaBcvService tasas)
         : base(modulo, submodulo, facturas, dialogos, sesion)
     {
         _dialogos = dialogos;
         _sesionActual = sesion;
+        _facturas = facturas;
+        _tasas = tasas;
         var tarifas = new TarifaService(DataSourceFactory.CrearTarifas(), sesion);
         _banco = new BancoService(DataSourceFactory.CrearMovimientosBanco(),
                                   DataSourceFactory.CrearCuentasBancarias(), sesion);
         _servicio = new FacturaClienteService(facturas, DataSourceFactory.CrearRemesas(), tarifas,
-            DataSourceFactory.CrearEventosOperacion(), _banco, sesion,
+            _banco, sesion,
             new NucleoColaboradorService(DataSourceFactory.CrearNucleosColaboradores(), sesion));
 
         CambiarFiltroEstadoCommand = new RelayCommand<string>(filtro =>
@@ -115,8 +123,15 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
         GenerarCommand = new RelayCommand(Generar,
             () => _sesionActual.Puede("Finanzas.Facturar"));
 
-        EmitirCommand = new RelayCommand(Emitir,
-            () => SelectedItem is { } f && _servicio.PuedeEmitir(f) && _sesionActual.Puede("Finanzas.Facturar"));
+        EmitirCommand = new RelayCommand(() => _ = EmitirAsync(),
+            () => !_emitiendo && SelectedItem is { } f && _servicio.PuedeEmitir(f)
+                && _sesionActual.Puede(Permisos.Finanzas.Facturar));
+
+        GuardarPdfCommand = new RelayCommand(() =>
+        {
+            if (SelectedItem is { } factura && _sesionActual.Puede(submodulo.Permiso))
+                GuardarPdf(factura.Id);
+        }, () => SelectedItem?.FechaEmision is not null && _sesionActual.Puede(submodulo.Permiso));
 
         RegistrarCobroCommand = new RelayCommand(RegistrarCobro,
             () => SelectedItem is { } f && _servicio.PuedeRegistrarCobro(f) && _sesionActual.Puede("Finanzas.RegistrarCobro"));
@@ -131,6 +146,7 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
 
             OnPropertyChanged(nameof(HayDetalle));
             OnPropertyChanged(nameof(TotalesTexto));
+            OnPropertyChanged(nameof(ResumenCobro));
         };
 
         // El padrón de pendientes se puebla aquí y no solo en Recargar: la lista heredada la llena
@@ -144,10 +160,13 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
     public ICommand CambiarFiltroEstadoCommand { get; }
     public ICommand GenerarCommand { get; }
     public ICommand EmitirCommand { get; }
+    public ICommand GuardarPdfCommand { get; }
     public ICommand RegistrarCobroCommand { get; }
     public ICommand AnularCommand { get; }
 
     public bool HayDetalle => SelectedItem is not null && MostrarFacturas;
+    public string ResumenCobro => SelectedItem is { Estado: EstadoFacturaCliente.Cobrada } factura
+        ? _banco.ResumenDocumento(OrigenMovimiento.FacturaCliente, factura.Id) : string.Empty;
 
     // --- Los dos padrones ---
 
@@ -189,7 +208,7 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
     public string PendientesTexto => $"Remesas por facturar ({RemesasPorFacturar.Count(r => r.Servicios != ServiciosPropios.Ninguno)})";
 
     public string TotalesTexto => SelectedItem is { } f
-        ? $"{f.RemesasTexto} · {f.Toneladas:N3} t · total {f.TotalTexto}"
+        ? $"{f.RemesasTexto} · {f.Toneladas:N3} t · total {f.TotalTexto} USD"
         : string.Empty;
 
     /// <summary>Estado de la cartera, visible sin ir al dashboard del módulo.</summary>
@@ -198,7 +217,7 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
         get
         {
             var facturables = _servicio.RemesasFacturables().Count;
-            return $"Por cobrar {_servicio.TotalPorCobrar():N2} · vencido {_servicio.TotalVencido():N2} · " +
+            return $"Por cobrar {_servicio.TotalPorCobrar():N2} USD · vencido {_servicio.TotalVencido():N2} USD · " +
                    $"{facturables} remesa(s) sin facturar";
         }
     }
@@ -298,17 +317,75 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
         }
     }
 
-    private void Emitir()
+    private async Task EmitirAsync()
     {
-        if (SelectedItem is not { } factura)
+        if (_emitiendo || SelectedItem is not { } factura || !_servicio.PuedeEmitir(factura)
+            || !_sesionActual.Puede(Permisos.Finanzas.Facturar))
             return;
 
-        if (!_dialogos.Confirmar("Emitir factura",
-                $"¿Emitir la factura {factura.NumeroTexto} por {factura.TotalTexto}? " +
-                "Sus remesas quedarán marcadas como facturadas."))
-            return;
+        var usuario = _sesionActual.UsuarioActual;
+        _emitiendo = true;
+        CommandManager.InvalidateRequerySuggested();
+        try
+        {
+            var tasa = await _tasas.PrepararEmisionAsync(factura.OrganizacionId);
+            if (!ReferenceEquals(usuario, _sesionActual.UsuarioActual) || Ambito.OrganizacionId != factura.OrganizacionId)
+                return;
 
-        Aplicar(() => _servicio.Emitir(factura));
+            var aviso = tasa.UltimaDisponible
+                ? "No se pudo confirmar la tasa BCV de hoy. Se usará la última tasa guardada.\n\n"
+                : string.Empty;
+            if (!_dialogos.Confirmar("Emitir factura",
+                    $"{aviso}¿Emitir la factura {factura.NumeroTexto} por {factura.TotalTexto} USD?\n" +
+                    $"Tasa BCV del {tasa.FechaTasa:dd/MM/yyyy}: Bs. {tasa.Valor:N4} por USD.\n" +
+                    $"Equivalente referencial: Bs. {factura.TotalReferencialBs(tasa.Valor):N2}.\n\n" +
+                    "Sus remesas quedarán marcadas como facturadas."))
+                return;
+
+            if (Aplicar(() => _servicio.Emitir(factura, tasa)) is { } emitida)
+                GuardarPdf(emitida.Id);
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(usuario, _sesionActual.UsuarioActual))
+                _dialogos.Informar("No se pudo emitir la factura", ex.Message);
+        }
+        finally
+        {
+            _emitiendo = false;
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    private void GuardarPdf(int facturaId)
+    {
+        try
+        {
+            var factura = _facturas.GetById(facturaId);
+            if (factura?.FechaEmision is null)
+                throw new InvalidOperationException("No se encontró la factura emitida.");
+
+            var dialogo = new SaveFileDialog
+            {
+                Title = "Guardar factura no fiscal",
+                FileName = $"Factura-{factura.NumeroTexto}.pdf",
+                Filter = "Documento PDF|*.pdf",
+                DefaultExt = ".pdf"
+            };
+            if (dialogo.ShowDialog() != true)
+                return;
+
+            var emisorActual = factura.EmisorRazonSocial is null
+                ? DataSourceFactory.CrearOrganizaciones().GetById(factura.OrganizacionId)
+                : null;
+            var cobro = factura.Estado == EstadoFacturaCliente.Cobrada
+                ? _banco.ObtenerAsiento(OrigenMovimiento.FacturaCliente, factura.Id) : null;
+            PdfFacturaCliente.Guardar(dialogo.FileName, factura, emisorActual, cobro);
+        }
+        catch (Exception ex)
+        {
+            _dialogos.Informar("No se pudo guardar el PDF", $"{ex.Message}\n\nPuedes reintentar desde Guardar PDF.");
+        }
     }
 
     /// <summary>
@@ -328,8 +405,10 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
             $"Registrar cobro de {factura.NumeroTexto}",
             $"{factura.ClienteNombre} — {factura.RemesasTexto}",
             factura.Total,
+            Moneda.USD,
             esEntrada: true,
             _banco.CuentasActivas(),
+            _dialogos,
             "Registrar cobro");
 
         if (!_dialogos.MostrarEditor(editor))
@@ -363,15 +442,18 @@ public sealed class CuentasPorCobrarViewModel : PantallaCrudViewModel<FacturaCli
     /// La lista la repuebla la recarga que dispara la propia escritura del servicio; aquí solo
     /// se apunta qué factura dejar seleccionada.
     /// </summary>
-    private void Aplicar(Func<FacturaCliente> transicion)
+    private FacturaCliente? Aplicar(Func<FacturaCliente> transicion)
     {
         try
         {
-            SeleccionarTrasRecargar(transicion().Id);
+            var resultado = transicion();
+            SeleccionarTrasRecargar(resultado.Id);
+            return resultado;
         }
         catch (InvalidOperationException ex)
         {
             _dialogos.Informar("No se pudo completar la operación", ex.Message);
+            return null;
         }
         finally
         {

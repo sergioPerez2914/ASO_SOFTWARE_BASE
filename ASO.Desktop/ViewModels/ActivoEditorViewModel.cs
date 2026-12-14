@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using ASO.Desktop.Models;
+using ASO.Desktop.Services;
 
 namespace ASO.Desktop.ViewModels;
 
@@ -51,8 +52,8 @@ public sealed class ActivoEditorViewModel : CrudEditorViewModelBase<ActivoFlota>
 
     public override double AnchoEditor => Ancho.Estandar;
 
-    public IReadOnlyList<TipoActivo> Tipos { get; } =
-        [TipoActivo.Cosechadora, TipoActivo.Tractor, TipoActivo.Alzadora, TipoActivo.Chuto, TipoActivo.Remolque];
+    public IReadOnlyList<ActivoFlota> Tipos { get; } = Enum.GetValues<TipoActivo>()
+        .Select(tipo => new ActivoFlota { Tipo = tipo }).ToList();
 
     /// <summary>El tipo queda fijo tras el alta.</summary>
     public bool PuedeCambiarTipo => _esNuevo && _tipoExterno is null;
@@ -71,10 +72,11 @@ public sealed class ActivoEditorViewModel : CrudEditorViewModelBase<ActivoFlota>
         }
     }
 
-    public bool EsTransporte => TipoSeleccionado is TipoActivo.Chuto or TipoActivo.Remolque;
+    public bool EsTransporte => ActivoFlota.EsVehiculoMotorizado(TipoSeleccionado) || TipoSeleccionado == TipoActivo.Remolque;
     public bool MostrarLectura => MostrarDatosPropios && TipoSeleccionado != TipoActivo.Remolque;
 
     public string EtiquetaLectura => EsTransporte ? "Odómetro (km)" : "Horómetro (h)";
+    public string ReferenciaLectura => LecturaInstrumento.Referencia(_original);
 
     private bool _esDeTerceros;
     public bool EsDeTerceros
@@ -137,11 +139,30 @@ public sealed class ActivoEditorViewModel : CrudEditorViewModelBase<ActivoFlota>
             return false;
         }
 
-        if (MostrarLectura && LecturaTexto.Trim().Length > 0 &&
-            !decimal.TryParse(LecturaTexto.Trim(), NumberStyles.Number, CultureInfo.CurrentCulture, out _))
+        if (MostrarLectura)
         {
-            error = $"El valor de \"{EtiquetaLectura}\" debe ser un número.";
-            return false;
+            if (string.IsNullOrWhiteSpace(LecturaTexto))
+            {
+                if (LecturaInstrumento.UltimaRegistrada(_original).HasValue)
+                {
+                    error = $"La lectura registrada no se puede borrar. {ReferenciaLectura}";
+                    return false;
+                }
+            }
+            else
+            {
+                if (!LecturaInstrumento.IntentarLeer(LecturaTexto, out var lectura))
+                {
+                    error = LecturaInstrumento.FormatoEsperado;
+                    return false;
+                }
+
+                if (LecturaInstrumento.ErrorRegistro(_original, lectura) is { } errorLectura)
+                {
+                    error = errorLectura;
+                    return false;
+                }
+            }
         }
 
         error = null;
@@ -168,7 +189,7 @@ public sealed class ActivoEditorViewModel : CrudEditorViewModelBase<ActivoFlota>
         activo.Notas = Notas.Trim();
 
         if (MostrarLectura &&
-            decimal.TryParse(LecturaTexto.Trim(), NumberStyles.Number, CultureInfo.CurrentCulture, out var lectura))
+            LecturaInstrumento.IntentarLeer(LecturaTexto, out var lectura))
         {
             if (EsTransporte) { activo.OdometroKm = lectura; activo.HorometroHoras = null; }
             else { activo.HorometroHoras = lectura; activo.OdometroKm = null; }

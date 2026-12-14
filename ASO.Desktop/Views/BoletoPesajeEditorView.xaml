@@ -28,7 +28,7 @@
                  Text="{Binding NumeroEntrada, UpdateSourceTrigger=PropertyChanged}" />
       </controls:FormField>
       <controls:FormField Etiqueta="Número de carga" Requerido="True">
-        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="{Binding EsRemolque}" MaxLength="30"
+        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="{Binding DatosComunesBloqueados}" MaxLength="30"
                  Text="{Binding NumeroCarga, UpdateSourceTrigger=PropertyChanged}" />
       </controls:FormField>
     </UniformGrid>
@@ -44,7 +44,7 @@
 
     <UniformGrid Columns="2" Margin="0,8,0,0">
       <controls:FormField Etiqueta="Orden de cosecha o colecta" Requerido="True" Margin="0,0,12,0">
-        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="{Binding EsRemolque}" MaxLength="30"
+        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="{Binding DatosComunesBloqueados}" MaxLength="30"
                  Text="{Binding OrdenCosecha, UpdateSourceTrigger=PropertyChanged}" />
       </controls:FormField>
       <controls:FormField Etiqueta="Código y descripción del vehículo" Requerido="True">
@@ -68,7 +68,7 @@
                  Text="{Binding Finca, Mode=OneWay}" />
       </controls:FormField>
       <controls:FormField Etiqueta="Distancia impresa (km)" Requerido="True" Margin="0,0,12,0">
-        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="{Binding EsRemolque}" MaxLength="20"
+        <TextBox Style="{StaticResource FormTextBoxStyle}" IsReadOnly="{Binding DatosComunesBloqueados}" MaxLength="20"
                  Text="{Binding Distancia, UpdateSourceTrigger=PropertyChanged}" />
       </controls:FormField>
       <controls:FormField Etiqueta="Operador de báscula" Requerido="True">
@@ -96,7 +96,9 @@
                Text="{Binding Observaciones, UpdateSourceTrigger=PropertyChanged}" />
     </controls:FormField>
 
-    <StackPanel Visibility="{Binding EsRemolque, Converter={StaticResource BoolToVis}}" Margin="0,12,0,0">
+    <TextBlock Text="{Binding PendientesTexto}" TextWrapping="Wrap"
+               Foreground="{DynamicResource TextMutedBrush}" Margin="0,8,0,0" />
+    <StackPanel Visibility="{Binding EsUltimoBoleto, Converter={StaticResource BoolToVis}}" Margin="0,12,0,0">
       <controls:FormField Etiqueta="Fin de carga (fecha y hora)" Requerido="{Binding RequiereFinCarga}">
         <ContentControl Content="{Binding FinCarga}" ContentTemplate="{StaticResource FechaHoraPesaje}" />
       </controls:FormField>

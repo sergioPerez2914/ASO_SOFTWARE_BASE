@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Windows.Input;
 using ASO.Desktop.Configuration;
@@ -12,7 +12,7 @@ namespace ASO.Desktop.ViewModels;
 /// Nómina · Liquidaciones: el cálculo de lo que se le debe a cada núcleo y a cada empleado.
 ///
 /// A diferencia de un maestro, aquí no se da de alta a mano: la liquidación se genera desde lo
-/// ya registrado (remesas, jornadas, tarifario) y solo admite ajustes por conceptos. Por eso el
+/// ya registrado y solo admite ajustes por conceptos. Por eso el
 /// alta y la edición heredados del CRUD quedan deshabilitados y en su lugar están Generar,
 /// Agregar concepto, Cerrar, Pagar y Anular.
 /// </summary>
@@ -49,10 +49,7 @@ public sealed class LiquidacionesViewModel : PantallaCrudViewModel<Liquidacion, 
             liquidaciones,
             DataSourceFactory.CrearRemesas(),
             new TarifaService(DataSourceFactory.CrearTarifas(), sesion),
-            new HorarioService(DataSourceFactory.CrearJornadas(),
-                               DataSourceFactory.CrearEventosOperacion(),
-                               DataSourceFactory.CrearRemesas(),
-                               sesion),
+            DataSourceFactory.CrearMantenimientos(),
             _banco, sesion);
 
         CambiarFiltroEstadoCommand = new RelayCommand<string>(filtro =>
@@ -90,6 +87,7 @@ public sealed class LiquidacionesViewModel : PantallaCrudViewModel<Liquidacion, 
             LineaSeleccionada = null;
             OnPropertyChanged(nameof(HayDetalle));
             OnPropertyChanged(nameof(TotalesTexto));
+            OnPropertyChanged(nameof(ResumenPago));
         };
     }
 
@@ -116,6 +114,8 @@ public sealed class LiquidacionesViewModel : PantallaCrudViewModel<Liquidacion, 
 
     /// <summary>Detalle de la liquidación seleccionada; la vista lo muestra bajo la grilla.</summary>
     public bool HayDetalle => SelectedItem is not null;
+    public string ResumenPago => SelectedItem is { Estado: EstadoLiquidacion.Pagada } liquidacion
+        ? _banco.ResumenDocumento(OrigenMovimiento.Liquidacion, liquidacion.Id) : string.Empty;
 
     public string TotalesTexto => SelectedItem is { } l
         ? $"Devengos {l.TotalDevengos:N2} · Deducciones {l.TotalDeducciones:N2} · Neto {l.Neto:N2}"
@@ -170,7 +170,7 @@ public sealed class LiquidacionesViewModel : PantallaCrudViewModel<Liquidacion, 
                     _sesionActual.UsuarioActual?.Id ?? 0)
                 : _servicio.GenerarParaEmpleado(
                     editor.EmpleadoSeleccionado!,
-                    editor.Desde, editor.Hasta,
+                    editor.Periodo.Desde, editor.Periodo.Hasta,
                     _sesionActual.UsuarioActual?.Id ?? 0);
 
             SeleccionarTrasRecargar(generada.Id);
@@ -219,8 +219,10 @@ public sealed class LiquidacionesViewModel : PantallaCrudViewModel<Liquidacion, 
             $"Registrar pago de la liquidación Nº {liquidacion.Id}",
             $"{liquidacion.SujetoTexto} — {liquidacion.PeriodoTexto}",
             liquidacion.Neto,
+            liquidacion.MonedaImporte,
             esEntrada: false,
             _banco.CuentasActivas(),
+            _dialogos,
             "Registrar pago");
 
         if (!_dialogos.MostrarEditor(editor))

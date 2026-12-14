@@ -33,6 +33,12 @@ public class FacturaProveedor : IEntidad<int>, IDeOrganizacion
     /// <summary>Nucleo (organizacion) duenno de la fila; lo estampa AsoDbContext.SaveChanges.</summary>
     public int OrganizacionId { get; set; }
 
+    public Moneda? MonedaImporte { get; set; }
+    public decimal? TasaBcvReferencia { get; set; }
+    public DateOnly? FechaBcvReferencia { get; set; }
+    public int? MantenimientoRegistroId { get; set; }
+    public int? RecargaCombustibleId { get; set; }
+
     public int Id { get; set; }
 
     /// <summary>Número que trae el documento del proveedor, no un correlativo del centro. Vacío
@@ -92,7 +98,7 @@ public class FacturaProveedor : IEntidad<int>, IDeOrganizacion
             _ => "Anulada"
         };
 
-    public string MontoTexto => Monto.ToString("N2");
+    public string MontoTexto => Dinero.ConReferencia(Monto, MonedaImporte, TasaBcvReferencia, FechaBcvReferencia);
 
     public string VencimientoTexto => FechaVencimiento is { } vencimiento
         ? vencimiento.ToString("dd/MM/yyyy")

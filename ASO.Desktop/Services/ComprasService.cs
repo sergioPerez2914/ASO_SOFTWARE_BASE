@@ -14,8 +14,7 @@ namespace ASO.Desktop.Services;
 /// profundidad).
 ///
 /// Confirmar una recepción es lo que de verdad mueve inventario: suma cada línea al
-/// <see cref="StockCombustible"/> (diésel), al <see cref="Lubricante"/> (aceite) o al
-/// <see cref="InventoryItem"/> (repuesto) que le corresponde, por la cantidad REALMENTE recibida.
+/// <see cref="StockCombustible"/> (gasoil) o al <see cref="InventoryItem"/> correspondiente.
 /// El cotejo a tres vías con Cuentas por Pagar (el que cierra la orden a <c>Cerrada</c>) sigue
 /// pendiente, en una fase posterior.
 /// </summary>
@@ -26,9 +25,6 @@ public sealed class ComprasService
     private readonly IOrdenCompraDataSource _ordenesCompra;
     private readonly IRecepcionMercanciaDataSource _recepciones;
     private readonly IInventoryDataSource _articulos;
-    private readonly IStockCombustibleDataSource _stockCombustible;
-    private readonly ILubricanteDataSource _lubricantes;
-    private readonly IFacturaProveedorDataSource _facturasProveedor;
     private readonly ISesionActual _sesion;
 
     public ComprasService(IRequisicionDataSource requisiciones,
@@ -36,9 +32,6 @@ public sealed class ComprasService
                           IOrdenCompraDataSource ordenesCompra,
                           IRecepcionMercanciaDataSource recepciones,
                           IInventoryDataSource articulos,
-                          IStockCombustibleDataSource stockCombustible,
-                          ILubricanteDataSource lubricantes,
-                          IFacturaProveedorDataSource facturasProveedor,
                           ISesionActual sesion)
     {
         _requisiciones = requisiciones;
@@ -46,11 +39,14 @@ public sealed class ComprasService
         _ordenesCompra = ordenesCompra;
         _recepciones = recepciones;
         _articulos = articulos;
-        _stockCombustible = stockCombustible;
-        _lubricantes = lubricantes;
-        _facturasProveedor = facturasProveedor;
         _sesion = sesion;
     }
+
+    internal const string CompraLubricanteAnterior =
+        "El catálogo de lubricantes se retiró. Anula el documento pendiente y créalo con artículos de Almacén en litros.";
+
+    internal static bool CantidadValida(decimal cantidad) =>
+        cantidad > 0 && cantidad < 10_000_000_000_000_000m && cantidad == decimal.Round(cantidad, 2);
 
     // --- Requisición: reglas de transición ---
 
@@ -73,16 +69,12 @@ public sealed class ComprasService
         if (requisicion.Lineas.Count == 0)
             pendientes.Add("al menos una línea");
 
-        if (requisicion.Lineas.Any(l => l.Cantidad <= 0))
-            pendientes.Add("la cantidad de cada línea");
+        if (requisicion.Lineas.Any(l => !CantidadValida(l.Cantidad)))
+            pendientes.Add("una cantidad positiva con hasta dos decimales en cada línea");
 
         if (requisicion.Lineas.Any(l => l.TipoInsumo == TipoInsumo.Combustible && l.TipoCombustibleSolicitado is null))
             pendientes.Add("el tipo de combustible de cada línea de combustible");
 
-        if (requisicion.Lineas.Any(l => l.TipoInsumo == TipoInsumo.Combustible
-                                         && l.TipoCombustibleSolicitado == TipoCombustible.Lubricante
-                                         && string.IsNullOrWhiteSpace(l.TipoLubricante)))
-            pendientes.Add("el grado del lubricante de cada línea de lubricante");
 
         if (requisicion.Lineas.Any(l => l.TipoInsumo == TipoInsumo.Repuesto && string.IsNullOrWhiteSpace(l.ArticuloNombre)))
             pendientes.Add("el artículo de cada línea de repuesto");
@@ -102,6 +94,9 @@ public sealed class ComprasService
 
         if (!_sesion.Puede(Permisos.Requisicion.Enviar))
             throw new InvalidOperationException("No tienes permiso para enviar requisiciones.");
+
+        if (requisicion.Lineas.Any(l => l.TipoCombustibleSolicitado == TipoCombustible.Lubricante))
+            throw new InvalidOperationException(CompraLubricanteAnterior);
 
         if (!RequisicionEstaCompleta(requisicion, out var faltantes))
             throw new InvalidOperationException($"La requisición está incompleta. Faltan: {faltantes}.");
@@ -139,14 +134,7 @@ public sealed class ComprasService
     public IEnumerable<CotizacionProveedor> CotizacionesDe(int requisicionId) =>
         _cotizaciones.GetByRequisicion(requisicionId);
 
-    /// <summary>
-    /// Resuelve el artículo de catálogo para una necesidad de Repuesto que la Requisición pidió
-    /// por descripción, sin elegir uno del catálogo (ver <c>RequisicionEditorViewModel</c>): se
-    /// busca uno existente con ese nombre exacto y, si no hay, se crea — mismo criterio
-    /// "buscar o crear" que ya usa <see cref="ConfirmarRecepcion"/> para el <c>Lubricante</c>
-    /// concreto. Pedirle a quien cotiza que elija o dé de alta el artículo a mano sería repetir lo
-    /// que ya se escribió en la Requisición.
-    /// </summary>
+    /// <summary>Reutiliza el artículo de Almacén que coincide con la descripción de la requisición o crea uno.</summary>
     public InventoryItem ResolverOCrearArticulo(string nombreSolicitado)
     {
         var nombre = nombreSolicitado.Trim();
@@ -160,6 +148,7 @@ public sealed class ComprasService
         {
             Codigo = GenerarCodigoArticulo(),
             Nombre = nombre,
+            Categoria = CategoriaArticuloAlmacen.Variado,
             Unidad = "und"
         });
     }
@@ -168,7 +157,7 @@ public sealed class ComprasService
     /// nombre del artículo: quien cotiza no eligió un código de catálogo real, y uno derivado del
     /// nombre se ve como si lo fuera. El código sigue siendo la clave primaria de
     /// <c>InventoryItem</c> y, como cualquier otro, queda fijo tras crearlo — corregirlo por el
-    /// código definitivo es tarea de Inventario · Repuestos dando de alta el artículo correcto y
+    /// código definitivo es tarea de Inventario · Almacén dando de alta el artículo correcto y
     /// migrando el stock a mano, no editando este.</summary>
     private string GenerarCodigoArticulo()
     {
@@ -194,14 +183,15 @@ public sealed class ComprasService
         if (lineas.Any(l => l.PrecioUnitario <= 0))
             pendientes.Add("el precio unitario de cada línea");
 
-        if (lineas.Any(l => l.EsLubricante && l.MarcaLubricanteId is null))
-            pendientes.Add("la marca de cada línea de lubricante");
+        if (requisicion.Lineas.Any(l => l.TipoCombustibleSolicitado == TipoCombustible.Lubricante) ||
+            lineas.Any(l => l.EsLubricante))
+        {
+            faltantes = CompraLubricanteAnterior;
+            return false;
+        }
 
-        if (lineas.Any(l => l.EsLubricante && string.IsNullOrWhiteSpace(l.ClaseLubricante)))
-            pendientes.Add("la clase (mineral/sintético) de cada línea de lubricante");
-
-        if (lineas.Any(l => l.EsLubricante && string.IsNullOrWhiteSpace(l.Presentacion)))
-            pendientes.Add("la presentación de cada línea de lubricante");
+        if (lineas.Any(l => !CantidadValida(l.Cantidad)))
+            pendientes.Add("una cantidad positiva con hasta dos decimales en cada línea");
 
         if (lineas.Any(l => l.TipoInsumo == TipoInsumo.Repuesto && string.IsNullOrWhiteSpace(l.ArticuloCodigo)))
             pendientes.Add("el artículo de cada línea de repuesto (elegido o creado)");
@@ -240,14 +230,11 @@ public sealed class ComprasService
         if (orden.Lineas.Any(l => l.PrecioUnitario <= 0))
             pendientes.Add("el precio unitario de cada línea");
 
-        if (orden.Lineas.Any(l => l.EsLubricante && l.MarcaLubricanteId is null))
-            pendientes.Add("la marca de cada línea de lubricante");
-
-        if (orden.Lineas.Any(l => l.EsLubricante && string.IsNullOrWhiteSpace(l.ClaseLubricante)))
-            pendientes.Add("la clase (mineral/sintético) de cada línea de lubricante");
-
-        if (orden.Lineas.Any(l => l.EsLubricante && string.IsNullOrWhiteSpace(l.Presentacion)))
-            pendientes.Add("la presentación de cada línea de lubricante");
+        if (orden.Lineas.Any(l => l.EsLubricante))
+        {
+            faltantes = CompraLubricanteAnterior;
+            return false;
+        }
 
         faltantes = pendientes.Count == 0 ? null : string.Join(", ", pendientes);
         return pendientes.Count == 0;
@@ -256,12 +243,7 @@ public sealed class ComprasService
     // --- Orden de compra: transiciones ---
 
     /// <summary>
-    /// Arma la orden de compra copiando 1:1 las líneas ya cargadas en la cotización ganadora
-    /// (precio unitario, marca, clase y presentación de cada línea de lubricante ya vienen
-    /// completos desde "Comparar proveedores" — no se vuelven a pedir aquí) y marca la
-    /// requisición como Atendida: una requisición no alimenta dos órdenes. Vuelve a validar que
-    /// las líneas estén completas — la ventana ya lo exige antes de dejar guardar cada cotización,
-    /// pero no hay que confiar solo en eso (defensa en profundidad, mismo criterio que <see cref="Aprobar"/>).
+    /// Copia las líneas de la cotización ganadora y marca la requisición como atendida.
     /// </summary>
     public OrdenCompra CrearDesdeRequisicion(Requisicion requisicion, CotizacionProveedor cotizacionGanadora, int creadoPorId)
     {
@@ -272,20 +254,21 @@ public sealed class ComprasService
         if (!_sesion.Puede(Permisos.OrdenCompra.Crear))
             throw new InvalidOperationException("No tienes permiso para armar órdenes de compra.");
 
+        if (requisicion.Lineas.Any(l => l.TipoCombustibleSolicitado == TipoCombustible.Lubricante) ||
+            cotizacionGanadora.Lineas.Any(l => l.EsLubricante))
+            throw new InvalidOperationException(CompraLubricanteAnterior);
+
         if (cotizacionGanadora.RequisicionId != requisicion.Id)
             throw new InvalidOperationException("La cotización elegida no pertenece a esta requisición.");
+
+        if (cotizacionGanadora.MonedaImporte != Moneda.USD)
+            throw new InvalidOperationException("Selecciona una cotización con precios en USD.");
 
         var lineas = cotizacionGanadora.Lineas.Select(l => new OrdenCompraLinea
         {
             TipoInsumo = l.TipoInsumo,
             TipoCombustibleSolicitado = l.TipoCombustibleSolicitado,
-            TipoLubricante = l.TipoLubricante,
-            MarcaLubricanteId = l.MarcaLubricanteId,
-            MarcaLubricanteNombre = l.MarcaLubricanteNombre,
-            ClaseLubricante = l.ClaseLubricante,
             Presentacion = l.Presentacion,
-            LitrosPorEnvase = l.LitrosPorEnvase,
-            Unidades = l.Unidades,
             ArticuloCodigo = l.ArticuloCodigo,
             ArticuloNombre = l.ArticuloNombre,
             ActivoId = l.ActivoId,
@@ -297,6 +280,9 @@ public sealed class ComprasService
 
         var orden = new OrdenCompra
         {
+            MonedaImporte = cotizacionGanadora.MonedaImporte,
+            TasaBcvReferencia = cotizacionGanadora.TasaBcvReferencia,
+            FechaBcvReferencia = cotizacionGanadora.FechaBcvReferencia,
             Fecha = DateTime.Today,
             RequisicionId = requisicion.Id,
             ProveedorId = cotizacionGanadora.ProveedorId,
@@ -330,6 +316,9 @@ public sealed class ComprasService
 
         if (!_sesion.Puede(Permisos.OrdenCompra.Aprobar))
             throw new InvalidOperationException("No tienes permiso para aprobar órdenes de compra.");
+
+        if (orden.MonedaImporte != Moneda.USD)
+            throw new InvalidOperationException("La orden de compra debe tener precios en USD antes de aprobarla.");
 
         if (!OrdenCompraEstaCompleta(orden, out var faltantes))
             throw new InvalidOperationException($"La orden de compra está incompleta. Faltan: {faltantes}.");
@@ -380,14 +369,20 @@ public sealed class ComprasService
         if (r.Lineas.Count == 0)
             pendientes.Add("al menos una línea");
 
-        if (r.Lineas.Any(l => l.CantidadRecibida < 0))
-            pendientes.Add("una cantidad recibida válida (no negativa) en cada línea");
+        if (r.Lineas.Any(l => l.EsLubricante))
+        {
+            faltantes = CompraLubricanteAnterior;
+            return false;
+        }
+
+        if (r.Lineas.Any(l => l.CantidadRecibida != 0 && !CantidadValida(l.CantidadRecibida)))
+            pendientes.Add("una cantidad recibida no negativa con hasta dos decimales en cada línea");
 
         if (r.Lineas.All(l => l.CantidadRecibida <= 0))
             pendientes.Add("al menos una cantidad recibida mayor que cero");
 
-        if (r.Lineas.Any(l => l.EsDiesel && l.CantidadRecibida > 0 && string.IsNullOrWhiteSpace(l.Presentacion)))
-            pendientes.Add("la presentación de cada línea de diésel recibida");
+        if (r.Lineas.Any(l => l.EsDiesel && l.CantidadRecibida > 0 && l.ClaseDestinoGasoil is null))
+            pendientes.Add("una presentación válida para cada línea de gasoil recibida");
 
         faltantes = pendientes.Count == 0 ? null : string.Join(", ", pendientes);
         return pendientes.Count == 0;
@@ -410,20 +405,17 @@ public sealed class ComprasService
         if (!_sesion.Puede(Permisos.RecepcionMercancia.Crear))
             throw new InvalidOperationException("No tienes permiso para registrar una recepción de mercancía.");
 
+        if (orden.Lineas.Any(l => l.EsLubricante))
+            throw new InvalidOperationException(CompraLubricanteAnterior);
+
+        if (orden.MonedaImporte != Moneda.USD)
+            throw new InvalidOperationException("La orden de compra debe tener precios en USD para registrar la recepción.");
+
         var lineas = orden.Lineas.Select(l => new RecepcionMercanciaLinea
         {
             TipoInsumo = l.TipoInsumo,
             TipoCombustibleSolicitado = l.TipoCombustibleSolicitado,
-            TipoLubricante = l.TipoLubricante,
-            MarcaLubricanteId = l.MarcaLubricanteId,
-            MarcaLubricanteNombre = l.MarcaLubricanteNombre,
-            ClaseLubricante = l.ClaseLubricante,
-            // Para Lubricante, la presentación ya viene fijada de la orden de compra (de solo
-            // lectura de aquí en adelante); para Diésel nace vacía, se elige recién al recibir.
             Presentacion = l.Presentacion,
-            // Snapshot 1:1 de esta línea, no una búsqueda posterior por Marca+Clase+Grado: una
-            // necesidad puede cubrirse con varias líneas que comparten esa combinación (mismo
-            // lubricante en dos presentaciones), y ahí buscar por contenido sería ambiguo.
             PrecioUnitario = l.PrecioUnitario,
             ArticuloCodigo = l.ArticuloCodigo,
             ArticuloNombre = l.ArticuloNombre,
@@ -442,6 +434,9 @@ public sealed class ComprasService
 
         var recepcion = new RecepcionMercancia
         {
+            MonedaImporte = orden.MonedaImporte,
+            TasaBcvReferencia = orden.TasaBcvReferencia,
+            FechaBcvReferencia = orden.FechaBcvReferencia,
             Fecha = DateTime.Today,
             OrdenCompraId = orden.Id,
             ProveedorId = orden.ProveedorId,
@@ -490,163 +485,11 @@ public sealed class ComprasService
             throw new InvalidOperationException(
                 $"Faltan datos para confirmar la recepción: {faltantes}. Corríjalo con \"Editar\" antes de confirmar.");
 
-        var aAplicar = recepcion.Lineas.Where(l => l.CantidadRecibida > 0).ToList();
-
-        // Validación previa: nada se escribe hasta saber que todas las líneas son válidas.
-        foreach (var linea in aAplicar)
-        {
-            if (linea.TipoInsumo == TipoInsumo.Repuesto)
-            {
-                if (_articulos.GetById(linea.ArticuloCodigo!) is null)
-                    throw new InvalidOperationException(
-                        $"El artículo {linea.ArticuloCodigo} ya no existe en el catálogo de inventario.");
-            }
-            // Ni Diésel ni Lubricante validan nada aquí: para Diésel la Presentación ya se exigió
-            // arriba (RecepcionEstaCompleta) y el stock general "Diesel" lo resuelve solo
-            // ConfirmarRecepcion más abajo (lo busca o lo crea, sin tope de capacidad — la empresa
-            // no tiene una cisterna común que pudiera desbordarse); para Lubricante, Marca+Clase+
-            // Grado ya se exigieron para aprobar la orden de compra. A diferencia de Repuesto,
-            // ninguna de las dos ramas puede fallar aquí.
-        }
-
-        // Efecto: sumar cada línea a su stock.
-        var orden = _ordenesCompra.GetById(recepcion.OrdenCompraId);
-        foreach (var linea in aAplicar)
-        {
-            if (linea.TipoInsumo == TipoInsumo.Repuesto)
-            {
-                var articulo = _articulos.GetById(linea.ArticuloCodigo!)!;
-                var actualizado = articulo.Clonar();
-                actualizado.StockActual += linea.CantidadRecibida;
-
-                // El precio real es el que se pactó en la Orden de Compra, no uno suelto tecleado
-                // al catalogar el artículo — mismo criterio que la rama Lubricante de abajo. Es un
-                // snapshot del último precio pagado, no un promedio: la próxima recepción lo pisa.
-                if (linea.PrecioUnitario > 0)
-                    actualizado.CostoUnitario = linea.PrecioUnitario;
-
-                // La ubicación la decide quien recibe, no antes. Si se deja en blanco no se toca
-                // la que ya tuviera el artículo, para no borrar un dato bueno sin querer.
-                if (!string.IsNullOrWhiteSpace(linea.UbicacionArticulo))
-                    actualizado.Ubicacion = linea.UbicacionArticulo.Trim();
-
-                _articulos.Update(actualizado);
-            }
-            else if (linea.EsDiesel)
-            {
-                // Ya no lo elige quien recibe: la empresa no tiene una cisterna física que
-                // asignar, así que se resuelve solo un único stock general "Diesel" (se crea la
-                // primera vez que llega), sin tope de capacidad — mismo criterio de
-                // "buscar o crear" que la rama de Lubricante, más abajo.
-                var stock = _stockCombustible.GetAll()
-                    .FirstOrDefault(s => s.Nombre.Equals("Diesel", StringComparison.OrdinalIgnoreCase));
-
-                stock ??= _stockCombustible.Add(new StockCombustible
-                {
-                    Nombre = "Diesel",
-                    CapacidadL = 0,
-                    ExistenciaL = 0,
-                    Activo = true
-                });
-
-                var actualizado = stock.Clonar();
-                actualizado.ExistenciaL += linea.CantidadRecibida;
-                _stockCombustible.Update(actualizado);
-
-                linea.StockCombustibleId = actualizado.Id;
-                linea.StockCombustibleNombre = actualizado.Nombre;
-            }
-            else
-            {
-                // Ya no lo elige el almacenista: se busca por Marca+Clase+Grado (una sola fila de
-                // existencia por producto, sin importar en qué envase haya llegado cada recepción
-                // — mismo criterio que el "Diesel" general de arriba) y se crea si es la primera
-                // vez que llega ese producto.
-                var lubricante = _lubricantes.GetAll().FirstOrDefault(l =>
-                    l.MarcaLubricanteId == linea.MarcaLubricanteId
-                    && l.Tipo == linea.ClaseLubricante
-                    && l.GradoViscosidad == linea.TipoLubricante);
-
-                lubricante ??= _lubricantes.Add(new Lubricante
-                {
-                    MarcaLubricanteId = linea.MarcaLubricanteId!.Value,
-                    MarcaLubricanteNombre = linea.MarcaLubricanteNombre,
-                    Tipo = linea.ClaseLubricante!,
-                    GradoViscosidad = linea.TipoLubricante!,
-                    ExistenciaL = 0,
-                    Activo = true
-                });
-
-                // CantidadRecibida ya está en litros (como toda la cadena Requisición → Orden de
-                // Compra → Recepción): se suma directo, sin pasar por ningún envase. La
-                // presentación y LitrosPorEnvase de la línea son solo descriptivos.
-                var actualizado = lubricante.Clonar();
-                actualizado.ExistenciaL += linea.CantidadRecibida;
-
-                // El precio ya viene copiado 1:1 desde la línea de la orden de compra de origen
-                // (CrearRecepcionDesdeOrdenCompra) — no se busca por Marca+Clase+Grado aquí, porque
-                // una necesidad puede cubrirse con varias líneas que comparten esa combinación
-                // (mismo lubricante en dos presentaciones) y esa búsqueda sería ambigua. Es un
-                // snapshot del último precio pagado, no un promedio: la próxima recepción lo
-                // vuelve a pisar.
-                actualizado.CostoUnitario = linea.PrecioUnitario;
-
-                _lubricantes.Update(actualizado);
-
-                linea.LubricanteId = lubricante.Id;
-                linea.LubricanteNombre = lubricante.Etiqueta;
-            }
-        }
-
-        // La deuda con el proveedor: un borrador de factura con lo que dice la orden de compra
-        // (proveedor, líneas, precio, monto), a completar en Cuentas por Pagar con lo único que
-        // el sistema no puede inventar — el Nº de documento y el vencimiento que trae el papel
-        // del proveedor. FacturaProveedorId es el control antifacturación doble, mismo criterio
-        // que RecepcionMercanciaId.
-        if (orden is not null && orden.FacturaProveedorId is null)
-        {
-            var factura = _facturasProveedor.Add(new FacturaProveedor
-            {
-                ProveedorId = orden.ProveedorId,
-                ProveedorNombre = orden.ProveedorNombre,
-                OrdenCompraId = orden.Id,
-                Descripcion = $"Orden de compra Nº {orden.Id} — recepción Nº {recepcion.Id}",
-                FechaEmision = DateTime.Today,
-                Monto = orden.MontoTotal,
-                Estado = EstadoFacturaProveedor.Borrador,
-                CreadoPorId = usuarioId,
-                FechaCreacion = DateTime.Now,
-                Lineas = orden.Lineas.Select(l => new FacturaProveedorLinea
-                {
-                    DestinoTexto = l.DestinoTexto,
-                    CantidadTexto = l.CantidadTexto,
-                    PrecioUnitario = l.PrecioUnitario,
-                    Subtotal = l.Subtotal
-                }).ToList()
-            });
-
-            var ordenConFactura = orden.Clonar();
-            ordenConFactura.FacturaProveedorId = factura.Id;
-            _ordenesCompra.Update(ordenConFactura);
-        }
-
-        var copia = recepcion.Clonar();
-        copia.RecibidoPor = recibidoPor.Trim();
-        copia.Estado = EstadoRecepcionMercancia.Confirmada;
-        copia.FechaConfirmacion = DateTime.Now;
-        _recepciones.Update(copia);
-
-        return copia;
+        return _recepciones.Confirmar(recepcion, recibidoPor.Trim(), usuarioId,
+            _sesion.UsuarioActual?.NombreCompleto ?? recibidoPor.Trim());
     }
 
-    /// <summary>
-    /// Anula la recepción. Si estaba confirmada, repone (resta) lo que se había sumado a cada
-    /// stock — igual criterio que InventarioService.Anular/CombustibleService.Anular: no valida
-    /// que el stock quede en cero o negativo, porque puede haberse consumido desde entonces; es
-    /// un caso límite conocido y consistente con el resto del sistema. Libera además la orden de
-    /// compra (RecepcionMercanciaId vuelve a null) para permitir registrar una nueva recepción
-    /// si esta se anuló por un error de captura.
-    /// </summary>
+    /// <summary>Anula la recepción, revierte las existencias y actualiza el costo vigente.</summary>
     public RecepcionMercancia AnularRecepcion(RecepcionMercancia recepcion, string motivo)
     {
         if (!PuedeAnularRecepcion(recepcion))
@@ -659,72 +502,6 @@ public sealed class ComprasService
         if (string.IsNullOrWhiteSpace(motivo))
             throw new InvalidOperationException("Debe indicar el motivo de la anulación.");
 
-        if (recepcion.Estado == EstadoRecepcionMercancia.Confirmada)
-        {
-            foreach (var linea in recepcion.Lineas.Where(l => l.CantidadRecibida > 0))
-            {
-                if (linea.TipoInsumo == TipoInsumo.Repuesto && _articulos.GetById(linea.ArticuloCodigo!) is { } articulo)
-                {
-                    var actualizado = articulo.Clonar();
-                    actualizado.StockActual -= linea.CantidadRecibida;
-                    _articulos.Update(actualizado);
-                }
-                else if (linea.EsDiesel && linea.StockCombustibleId is { } id
-                         && _stockCombustible.GetById(id) is { } stock)
-                {
-                    var actualizado = stock.Clonar();
-                    actualizado.ExistenciaL -= linea.CantidadRecibida;
-                    _stockCombustible.Update(actualizado);
-                }
-                else if (linea.EsLubricante && linea.LubricanteId is { } lubricanteId
-                         && _lubricantes.GetById(lubricanteId) is { } lubricante)
-                {
-                    var actualizado = lubricante.Clonar();
-                    actualizado.ExistenciaL -= linea.CantidadRecibida;
-                    _lubricantes.Update(actualizado);
-                }
-            }
-        }
-
-        var copia = recepcion.Clonar();
-        copia.Estado = EstadoRecepcionMercancia.Anulada;
-        copia.MotivoAnulacion = motivo.Trim();
-        copia.FechaAnulacion = DateTime.Now;
-        _recepciones.Update(copia);
-
-        if (_ordenesCompra.GetById(recepcion.OrdenCompraId) is { } orden)
-        {
-            var ordenActualizada = orden.Clonar();
-            var tocoOrden = false;
-
-            if (orden.RecepcionMercanciaId == recepcion.Id)
-            {
-                ordenActualizada.RecepcionMercanciaId = null;
-                tocoOrden = true;
-            }
-
-            // El borrador de factura que generó esta recepción se anula con ella, para no dejar
-            // una deuda fantasma sin recepción real detrás — y se libera FacturaProveedorId para
-            // que una futura recepción sobre esta misma orden pueda generar una nueva. Si ya se
-            // completó (Pendiente) o se pagó, no se toca: eso se anula a mano desde Cuentas por
-            // Pagar si corresponde.
-            if (orden.FacturaProveedorId is { } facturaId
-                && _facturasProveedor.GetById(facturaId) is { Estado: EstadoFacturaProveedor.Borrador } factura)
-            {
-                var facturaAnulada = factura.Clonar();
-                facturaAnulada.Estado = EstadoFacturaProveedor.Anulada;
-                facturaAnulada.MotivoAnulacion = $"Recepción Nº {recepcion.Id} anulada: {motivo.Trim()}";
-                facturaAnulada.FechaAnulacion = DateTime.Now;
-                _facturasProveedor.Update(facturaAnulada);
-
-                ordenActualizada.FacturaProveedorId = null;
-                tocoOrden = true;
-            }
-
-            if (tocoOrden)
-                _ordenesCompra.Update(ordenActualizada);
-        }
-
-        return copia;
+        return _recepciones.Anular(recepcion.Id, motivo.Trim());
     }
 }

@@ -73,7 +73,7 @@
             <controls:ColumnaTexto Header="Llegada al central" Width="2*" MinWidth="140"
                                    Binding="{Binding Fecha, StringFormat={}{0:dd/MM/yyyy HH:mm}}" />
             <controls:ColumnaTexto Header="Remesa Nº" Width="*" MinWidth="95" Binding="{Binding RemesaId}" />
-            <controls:ColumnaTexto Header="Placa del chuto" Width="*" MinWidth="105" Binding="{Binding ChutoPlaca}" />
+            <controls:ColumnaTexto Header="Placa del vehículo" Width="*" MinWidth="105" Binding="{Binding VehiculoPlaca}" />
             <controls:ColumnaNumero Header="Km estimados" Width="*" MinWidth="105"
                                     Binding="{Binding Kilometros, StringFormat={}{0:N2}}" />
           </DataGrid.Columns>

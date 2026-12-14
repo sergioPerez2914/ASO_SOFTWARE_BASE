@@ -50,7 +50,7 @@ public sealed class GenerarLiquidacionEditorViewModel : CrudEditorViewModelBase
             {
                 OnPropertyChanged(nameof(EsNucleo));
                 OnPropertyChanged(nameof(EsEmpleado));
-                OnPropertyChanged(nameof(AyudaSujeto));
+                NotificarPeriodo();
             }
         }
     }
@@ -58,15 +58,38 @@ public sealed class GenerarLiquidacionEditorViewModel : CrudEditorViewModelBase
     public bool EsNucleo => SujetoTipo == SujetoLiquidacion.Nucleo;
     public bool EsEmpleado => SujetoTipo == SujetoLiquidacion.Empleado;
 
+    public bool EsRegular => EsEmpleado && EmpleadoSeleccionado?.TipoNomina == TipoNomina.Regular;
+    public bool UsarRango => !EsRegular;
+    public (DateTime Desde, DateTime Hasta) Periodo => EsRegular
+        ? LiquidacionService.PeriodoRegular(FechaPeriodo, EmpleadoSeleccionado!.Frecuencia)
+        : (Desde.Date, Hasta.Date);
+    public string PeriodoTexto => $"{Periodo.Desde:dd/MM/yyyy} – {Periodo.Hasta:dd/MM/yyyy}";
+
+    private DateTime _fechaPeriodo = DateTime.Today;
+    public DateTime FechaPeriodo
+    {
+        get => _fechaPeriodo;
+        set { if (SetProperty(ref _fechaPeriodo, value)) NotificarPeriodo(); }
+    }
+
+    private void NotificarPeriodo()
+    {
+        OnPropertyChanged(nameof(EsRegular));
+        OnPropertyChanged(nameof(UsarRango));
+        OnPropertyChanged(nameof(AyudaSujeto));
+        OnPropertyChanged(nameof(PeriodoTexto));
+    }
+
     public string AyudaSujeto => EsNucleo
         ? "Se liquidan las toneladas de las remesas recibidas del período por cada servicio que prestó el núcleo seleccionado."
-        : "Se liquidan las horas de las jornadas cerradas del período, según la tarifa horaria vigente.";
+        : EsRegular ? "Selecciona un día del mes o quincena que quieres liquidar."
+            : "Se incluyen las toneladas netas de las remesas recibidas en las que trabajó el empleado.";
 
     private Empleado? _empleadoSeleccionado;
     public Empleado? EmpleadoSeleccionado
     {
         get => _empleadoSeleccionado;
-        set => SetProperty(ref _empleadoSeleccionado, value);
+        set { if (SetProperty(ref _empleadoSeleccionado, value)) NotificarPeriodo(); }
     }
 
     private DateTime _desde;
@@ -97,7 +120,7 @@ public sealed class GenerarLiquidacionEditorViewModel : CrudEditorViewModelBase
             return false;
         }
 
-        if (Hasta.Date < Desde.Date)
+        if (UsarRango && Hasta.Date < Desde.Date)
         {
             error = "La fecha de fin no puede ser anterior a la de inicio.";
             return false;

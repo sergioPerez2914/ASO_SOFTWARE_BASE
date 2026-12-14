@@ -18,13 +18,6 @@ namespace ASO.Desktop.ViewModels;
 /// </summary>
 public sealed class RequisicionEditorViewModel : CrudEditorViewModelBase<Requisicion>
 {
-    /// <summary>Tipos de aceite. Re-expuestas desde <see cref="Lubricante"/> (fuente canónica)
-    /// para no tocar los bindings <c>x:Static</c> de la vista.</summary>
-    public static readonly IReadOnlyList<string> TiposLubricante = Lubricante.Tipos;
-
-    /// <summary>Grados de viscosidad. Ver <see cref="TiposLubricante"/>.</summary>
-    public static readonly IReadOnlyList<string> GradosViscosidadLubricante = Lubricante.GradosViscosidad;
-
     private readonly Requisicion _original;
 
     public RequisicionEditorViewModel(Requisicion original, IInventoryDataSource articulos)
@@ -37,9 +30,6 @@ public sealed class RequisicionEditorViewModel : CrudEditorViewModelBase<Requisi
 
         Lineas = new ObservableCollection<RequisicionLinea>(original.Lineas.Select(l => l.Clonar()));
 
-        TipoLubricanteSeleccionado = TiposLubricante[0];
-        GradoViscosidadSeleccionado = GradosViscosidadLubricante[0];
-
         AgregarLineaCommand = new RelayCommand(AgregarLinea);
         QuitarLineaCommand = new RelayCommand<RequisicionLinea>(linea =>
         {
@@ -49,9 +39,6 @@ public sealed class RequisicionEditorViewModel : CrudEditorViewModelBase<Requisi
 
         CambiarTipoLineaCommand = new RelayCommand<string>(tipo =>
             TipoLineaSeleccionado = tipo == "Repuesto" ? TipoInsumo.Repuesto : TipoInsumo.Combustible);
-
-        CambiarTipoCombustibleCommand = new RelayCommand<string>(tipo =>
-            TipoCombustibleLineaSeleccionado = tipo == "Lubricante" ? TipoCombustible.Lubricante : TipoCombustible.Diesel);
     }
 
     public override string Titulo =>
@@ -71,7 +58,6 @@ public sealed class RequisicionEditorViewModel : CrudEditorViewModelBase<Requisi
     public ICommand AgregarLineaCommand { get; }
     public ICommand QuitarLineaCommand { get; }
     public ICommand CambiarTipoLineaCommand { get; }
-    public ICommand CambiarTipoCombustibleCommand { get; }
 
     private TipoInsumo _tipoLineaSeleccionado = TipoInsumo.Combustible;
     public TipoInsumo TipoLineaSeleccionado
@@ -93,30 +79,20 @@ public sealed class RequisicionEditorViewModel : CrudEditorViewModelBase<Requisi
 
     /// <summary>Aclara que la cantidad de combustible se pide en litros, no en unidades de
     /// envase (eso se decide recién al armar la orden de compra).</summary>
-    public string EtiquetaCantidad => EsLineaCombustible ? "Cantidad (litros)" : "Cantidad";
-
-    private TipoCombustible _tipoCombustibleLineaSeleccionado = TipoCombustible.Diesel;
-    public TipoCombustible TipoCombustibleLineaSeleccionado
-    {
-        get => _tipoCombustibleLineaSeleccionado;
-        set
-        {
-            if (SetProperty(ref _tipoCombustibleLineaSeleccionado, value))
-            {
-                OnPropertyChanged(nameof(EsLineaDiesel));
-                OnPropertyChanged(nameof(EsLineaLubricante));
-            }
-        }
-    }
-
-    public bool EsLineaDiesel => TipoCombustibleLineaSeleccionado == TipoCombustible.Diesel;
-    public bool EsLineaLubricante => TipoCombustibleLineaSeleccionado == TipoCombustible.Lubricante;
+    public string EtiquetaCantidad => EsLineaCombustible ? "Cantidad (litros)"
+        : ArticuloLineaSeleccionado is { } articulo && !string.IsNullOrWhiteSpace(articulo.Unidad)
+            ? $"Cantidad ({articulo.Unidad})"
+            : "Cantidad";
 
     private InventoryItem? _articuloLineaSeleccionado;
     public InventoryItem? ArticuloLineaSeleccionado
     {
         get => _articuloLineaSeleccionado;
-        set => SetProperty(ref _articuloLineaSeleccionado, value);
+        set
+        {
+            if (SetProperty(ref _articuloLineaSeleccionado, value))
+                OnPropertyChanged(nameof(EtiquetaCantidad));
+        }
     }
 
     private string _textoBusquedaArticulo = string.Empty;
@@ -150,22 +126,8 @@ public sealed class RequisicionEditorViewModel : CrudEditorViewModelBase<Requisi
         var texto = TextoBusquedaArticulo.Trim();
         return item.Codigo.Contains(texto, StringComparison.OrdinalIgnoreCase)
                || item.Nombre.Contains(texto, StringComparison.OrdinalIgnoreCase)
-               || item.Categoria.Contains(texto, StringComparison.OrdinalIgnoreCase)
+               || item.Categoria.ToString().Contains(texto, StringComparison.OrdinalIgnoreCase)
                || item.Ubicacion.Contains(texto, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private string _tipoLubricanteSeleccionado = string.Empty;
-    public string TipoLubricanteSeleccionado
-    {
-        get => _tipoLubricanteSeleccionado;
-        set => SetProperty(ref _tipoLubricanteSeleccionado, value);
-    }
-
-    private string _gradoViscosidadSeleccionado = string.Empty;
-    public string GradoViscosidadSeleccionado
-    {
-        get => _gradoViscosidadSeleccionado;
-        set => SetProperty(ref _gradoViscosidadSeleccionado, value);
     }
 
     private string _cantidadLineaTexto = string.Empty;
@@ -177,33 +139,18 @@ public sealed class RequisicionEditorViewModel : CrudEditorViewModelBase<Requisi
 
     private void AgregarLinea()
     {
-        if (!decimal.TryParse(CantidadLineaTexto, out var cantidad) || cantidad <= 0)
+        if (!decimal.TryParse(CantidadLineaTexto, out var cantidad) || !ComprasService.CantidadValida(cantidad))
         {
-            ErrorValidacion = "La cantidad de la línea debe ser un número mayor que cero.";
+            ErrorValidacion = "Indica una cantidad positiva con hasta dos decimales.";
             return;
         }
 
-        if (TipoLineaSeleccionado == TipoInsumo.Combustible && TipoCombustibleLineaSeleccionado == TipoCombustible.Diesel)
+        if (EsLineaCombustible)
         {
             Lineas.Add(new RequisicionLinea
             {
                 TipoInsumo = TipoInsumo.Combustible,
                 TipoCombustibleSolicitado = TipoCombustible.Diesel,
-                Cantidad = cantidad,
-                UnidadTexto = "L"
-            });
-        }
-        else if (TipoLineaSeleccionado == TipoInsumo.Combustible)
-        {
-            // Lubricante: misma simetría que Diésel arriba — la requisición solo dice tipo y
-            // grado, sin decidir marca ni catálogo concreto. Eso se elige recién al Recibir
-            // mercancía, cuando se sabe qué trajo el proveedor (ver Lubricante.cs).
-            Lineas.Add(new RequisicionLinea
-            {
-                TipoInsumo = TipoInsumo.Combustible,
-                TipoCombustibleSolicitado = TipoCombustible.Lubricante,
-                TipoLubricante = GradoViscosidadSeleccionado,
-                ClaseLubricante = TipoLubricanteSeleccionado,
                 Cantidad = cantidad,
                 UnidadTexto = "L"
             });
@@ -221,8 +168,8 @@ public sealed class RequisicionEditorViewModel : CrudEditorViewModelBase<Requisi
         }
         else if (!string.IsNullOrWhiteSpace(TextoBusquedaArticulo))
         {
-            // Todavía no está en el catálogo: se pide por descripción, igual que Combustible pide
-            // tipo/grado sin un Id. Recién al cotizar (Comparar proveedores) se elige o se crea el
+            // Todavía no está en el catálogo: se pide por descripción, sin un Id de catálogo.
+            // Al cotizar se reutiliza o se crea el
             // InventoryItem real — ver ComprasService.CotizacionEstaCompleta.
             Lineas.Add(new RequisicionLinea
             {
@@ -248,6 +195,12 @@ public sealed class RequisicionEditorViewModel : CrudEditorViewModelBase<Requisi
         if (Lineas.Count == 0)
         {
             error = "Agregue al menos una línea a la requisición.";
+            return false;
+        }
+
+        if (Lineas.Any(l => l.TipoCombustibleSolicitado == TipoCombustible.Lubricante))
+        {
+            error = ComprasService.CompraLubricanteAnterior;
             return false;
         }
 

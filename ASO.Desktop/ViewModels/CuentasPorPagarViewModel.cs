@@ -51,16 +51,23 @@ public sealed class FacturasProveedorCrudViewModel : CrudViewModelBase<FacturaPr
         CompletarCommand = new RelayCommand(Completar,
             () => SelectedItem is { } f && _servicio.PuedeCompletarBorrador(f)
                   && _sesionActual.Puede(Permisos.FacturasProveedor.Editar));
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SelectedItem))
+                OnPropertyChanged(nameof(ResumenPago));
+        };
     }
 
     public ICommand CambiarFiltroEstadoCommand { get; }
     public ICommand RegistrarPagoCommand { get; }
     public ICommand AnularCommand { get; }
     public ICommand CompletarCommand { get; }
+    public string ResumenPago => SelectedItem is { Estado: EstadoFacturaProveedor.Pagada } factura
+        ? _banco.ResumenDocumento(OrigenMovimiento.FacturaProveedor, factura.Id) : string.Empty;
 
     /// <summary>Estado de la deuda, visible sin ir al dashboard del módulo.</summary>
     public string ResumenDeuda =>
-        $"Por pagar {_servicio.TotalPorPagar():N2} · vencido {_servicio.TotalVencido():N2}";
+        $"Por pagar {_servicio.DeudaPorMoneda()} · vencido {_servicio.DeudaPorMoneda(soloVencida: true)}";
 
     protected override string ModuloPermiso => "FacturasProveedor";
 
@@ -109,8 +116,10 @@ public sealed class FacturasProveedorCrudViewModel : CrudViewModelBase<FacturaPr
             $"Registrar pago de la factura Nº {factura.NumeroDocumento}",
             $"{factura.ProveedorNombre} — {factura.Descripcion}",
             factura.Monto,
+            factura.MonedaImporte,
             esEntrada: false,
             _banco.CuentasActivas(),
+            _dialogos,
             "Registrar pago");
 
         if (!_dialogos.MostrarEditor(editor))
@@ -154,7 +163,8 @@ public sealed class FacturasProveedorCrudViewModel : CrudViewModelBase<FacturaPr
         if (!_dialogos.MostrarEditor(editor))
             return;
 
-        Aplicar(() => _servicio.CompletarBorrador(factura, editor.NumeroDocumento, editor.FechaVencimiento));
+        Aplicar(() => _servicio.CompletarBorrador(factura, editor.NumeroDocumento, editor.FechaVencimiento,
+            editor.FechaEmision));
     }
 
     /// <summary>

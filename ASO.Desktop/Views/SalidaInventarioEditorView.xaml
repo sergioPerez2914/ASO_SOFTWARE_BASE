@@ -11,6 +11,7 @@
     <controls:FormField Etiqueta="Artículo">
       <ComboBox Style="{StaticResource FormComboBoxStyle}"
                 ItemsSource="{Binding Articulos}"
+                IsSynchronizedWithCurrentItem="False"
                 SelectedItem="{Binding ArticuloSeleccionado}">
         <ComboBox.ItemTemplate>
           <DataTemplate>
@@ -50,14 +51,20 @@
     </Grid>
 
     <controls:FormField Etiqueta="Activo al que se carga (opcional)">
-      <ComboBox Style="{StaticResource FormComboBoxStyle}"
-                ItemsSource="{Binding Activos}"
-                DisplayMemberPath="Etiqueta"
-                SelectedItem="{Binding ActivoSeleccionado}" />
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Quitar" Margin="8,0,0,0"
+                Style="{StaticResource SecondaryButtonStyle}" Command="{Binding QuitarDestinoCommand}" />
+        <ComboBox Style="{StaticResource FormComboBoxStyle}"
+                  IsEnabled="{Binding PuedeImputar}"
+                  ItemsSource="{Binding Activos}"
+                  DisplayMemberPath="Etiqueta"
+                  SelectedItem="{Binding ActivoSeleccionado}" />
+      </DockPanel>
     </controls:FormField>
 
     <controls:FormField Etiqueta="Mantenimiento al que se imputa (opcional)">
       <ComboBox Style="{StaticResource FormComboBoxStyle}"
+                IsEnabled="{Binding PuedeImputar}"
                 ItemsSource="{Binding Mantenimientos}"
                 SelectedItem="{Binding MantenimientoSeleccionado}">
         <ComboBox.ItemTemplate>
@@ -75,7 +82,7 @@
       </ComboBox>
     </controls:FormField>
 
-    <TextBlock Text="Al confirmar la salida, su costo se suma al del mantenimiento elegido. Elija primero el activo para ver sus mantenimientos."
+    <TextBlock Text="Solo los Repuestos se pueden cargar a flota o mantenimiento. Elija el activo para ver sus mantenimientos."
                FontSize="{StaticResource FsCaption}" TextWrapping="Wrap"
                Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0" />
 

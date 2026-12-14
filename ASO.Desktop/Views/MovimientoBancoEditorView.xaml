@@ -38,7 +38,7 @@
       </StackPanel>
 
       <StackPanel Grid.Column="2">
-        <controls:FormField Etiqueta="Monto">
+        <controls:FormField Etiqueta="Importe en la moneda de la cuenta">
           <TextBox Style="{StaticResource FormTextBoxStyle}"
                    Text="{Binding Monto, UpdateSourceTrigger=PropertyChanged}" />
         </controls:FormField>
@@ -87,5 +87,7 @@
     <TextBlock TextWrapping="Wrap" FontSize="{StaticResource FsCaption}" Margin="0,8,0,0"
                Foreground="{DynamicResource TextMutedBrush}"
                Text="Aquí solo se registra lo que no viene de ningún documento. Un cobro o un pago se registran desde su factura y bajan solos al libro: tecleárlos otra vez contaría el mismo dinero dos veces." />
+    <TextBlock Text="{Binding MonedaTexto}" Margin="0,8,0,0" />
+    <TextBlock Text="{Binding TasaTexto}" TextWrapping="Wrap" />
   </StackPanel>
 </UserControl>

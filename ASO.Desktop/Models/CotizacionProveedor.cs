@@ -22,6 +22,10 @@ public class CotizacionProveedor : IEntidad<int>, IDeOrganizacion
     /// <summary>Nucleo (organizacion) duenno de la fila; lo estampa AsoDbContext.SaveChanges.</summary>
     public int OrganizacionId { get; set; }
 
+    public Moneda? MonedaImporte { get; set; }
+    public decimal? TasaBcvReferencia { get; set; }
+    public DateOnly? FechaBcvReferencia { get; set; }
+
     public int Id { get; set; }
 
     public int RequisicionId { get; set; }
@@ -42,7 +46,7 @@ public class CotizacionProveedor : IEntidad<int>, IDeOrganizacion
     /// </summary>
     public decimal MontoTotal => Lineas.Sum(l => l.Subtotal);
 
-    public string MontoTexto => MontoTotal.ToString("N2");
+    public string MontoTexto => Dinero.ConReferencia(MontoTotal, MonedaImporte, TasaBcvReferencia, FechaBcvReferencia);
 
     /// <summary>
     /// Copia con las líneas duplicadas de verdad: <c>MemberwiseClone</c> compartiría la misma
@@ -78,10 +82,10 @@ public class CotizacionProveedorLinea
     public int? MarcaLubricanteId { get; set; }
     public string MarcaLubricanteNombre { get; set; } = string.Empty;   // snapshot
 
-    /// <summary>Mineral/Sintético/Semi-sintético. Lista cerrada: ver <see cref="Lubricante.Tipos"/>.</summary>
+    /// <summary>Mineral/Sintético/Semi-sintético. Lista cerrada: ver el catálogo anterior.</summary>
     public string? ClaseLubricante { get; set; }
 
-    /// <summary>Envase en que viene. Lista cerrada: ver <see cref="Lubricante.Presentaciones"/>.
+    /// <summary>Envase en que viene. Lista cerrada: ver las presentaciones del catálogo anterior.
     /// Se define aquí, al armar la orden de compra — es donde se sabe qué se está comprando a cada
     /// proveedor, no al recibir.</summary>
     public string? Presentacion { get; set; }
@@ -114,7 +118,7 @@ public class CotizacionProveedorLinea
 
     public decimal Subtotal => Cantidad * PrecioUnitario;
 
-    public string TipoInsumoTexto => TipoInsumo == TipoInsumo.Combustible ? "Combustible" : "Repuesto";
+    public string TipoInsumoTexto => TipoInsumo == TipoInsumo.Combustible ? "Combustible" : "Artículo de almacén";
 
     public bool EsCombustible => TipoInsumo == TipoInsumo.Combustible;
 

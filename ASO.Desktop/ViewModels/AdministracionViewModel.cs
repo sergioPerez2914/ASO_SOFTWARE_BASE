@@ -21,6 +21,8 @@ public sealed class AdministracionViewModel : PantallaViewModelBase
     public const string VistaNucleo = "Nucleo";
     public const string VistaUsuarios = "Usuarios";
     public const string VistaZafra = "Zafra";
+    public const string VistaBitacora = "Bitacora";
+    public const string VistaRespaldos = "Respaldos";
 
     private readonly IServicioDialogo _dialogos;
 
@@ -42,11 +44,14 @@ public sealed class AdministracionViewModel : PantallaViewModelBase
         _dialogos = dialogos;
 
         Nucleo = new DatosNucleoViewModel(
-            DataSourceFactory.CrearOrganizaciones(), dialogos, sesion);
+            DataSourceFactory.CrearOrganizaciones(), dialogos, sesion, DataSourceFactory.TasaBcv);
+        _ = Nucleo.CargarTasaAsync();
         Usuarios = new UsuariosCrudViewModel(DataSourceFactory.CrearUsuarios(), dialogos, sesion);
         PermisosDeUsuario = new PermisosDeUsuarioViewModel(
             DataSourceFactory.CrearPermisosUsuario(), dialogos, sesion);
         Zafras = new ZafraCrudViewModel(DataSourceFactory.CrearZafras(), dialogos, sesion);
+        Bitacora = new BitacoraViewModel(sesion);
+        Respaldos = new RespaldosViewModel(sesion);
 
         Usuarios.PropertyChanged += OnUsuarioSeleccionado;
 
@@ -57,6 +62,8 @@ public sealed class AdministracionViewModel : PantallaViewModelBase
     public UsuariosCrudViewModel Usuarios { get; }
     public PermisosDeUsuarioViewModel PermisosDeUsuario { get; }
     public ZafraCrudViewModel Zafras { get; }
+    public BitacoraViewModel Bitacora { get; }
+    public RespaldosViewModel Respaldos { get; }
 
     /// <summary>
     /// El panel de permisos sigue a la selección del padrón. Si hay cambios sin guardar se
@@ -111,6 +118,11 @@ public sealed class AdministracionViewModel : PantallaViewModelBase
             PermisosDeUsuario.Cargar(_usuarioMostrado);
 
         Zafras.Recargar();
+        _ = Nucleo.CargarTasaAsync();
+        if (MostrarBitacora)
+            _ = Bitacora.CargarAsync();
+        if (MostrarRespaldos)
+            _ = Respaldos.CargarAsync();
     }
 
     private string _vistaActual = VistaUsuarios;
@@ -121,14 +133,25 @@ public sealed class AdministracionViewModel : PantallaViewModelBase
         {
             // Notifica todas: enumerar aqui un OnPropertyChanged por cada Mostrar… es
             // la lista que se queda corta el dia que se agrega un padron mas.
-            if (SetProperty(ref _vistaActual, value))
-                OnTodasLasPropiedadesCambiaron();
+            if ((value == VistaBitacora && !Bitacora.PuedeVer) ||
+                (value == VistaRespaldos && !Respaldos.PuedeVer) ||
+                !SetProperty(ref _vistaActual, value))
+                return;
+            OnTodasLasPropiedadesCambiaron();
+            if (MostrarBitacora)
+                _ = Bitacora.CargarAsync();
+            if (MostrarRespaldos)
+                _ = Respaldos.CargarAsync();
         }
     }
 
     public bool MostrarNucleo => VistaActual == VistaNucleo;
     public bool MostrarUsuarios => VistaActual == VistaUsuarios;
     public bool MostrarZafra => VistaActual == VistaZafra;
+    public bool MostrarBitacora => VistaActual == VistaBitacora && Bitacora.PuedeVer;
+    public bool MostrarRespaldos => VistaActual == VistaRespaldos && Respaldos.PuedeVer;
+    public bool EsBitacora { get => MostrarBitacora; set { if (value) VistaActual = VistaBitacora; } }
+    public bool EsRespaldos { get => MostrarRespaldos; set { if (value) VistaActual = VistaRespaldos; } }
 
     /// <summary>
     /// Las dos pestanas, enlazadas en DOS VIAS al IsChecked de su boton. Antes la seleccion

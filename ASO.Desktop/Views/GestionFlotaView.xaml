@@ -61,6 +61,7 @@
               <ComboBoxItem Content="Alzadoras" Tag="Alzadora" />
               <ComboBoxItem Content="Transporte" />
               <ComboBoxItem Content="Chutos" Tag="Chuto" />
+              <ComboBoxItem Content="Camiones rígidos" Tag="CamionRigido" />
               <ComboBoxItem Content="Remolques" Tag="Remolque" />
             </controls:FiltroDropdown>
           </WrapPanel>

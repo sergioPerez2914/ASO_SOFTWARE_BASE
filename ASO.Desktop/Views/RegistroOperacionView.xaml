@@ -96,8 +96,8 @@
             <controls:ColumnaTexto Header="Finca" Binding="{Binding FincaNombre}" Width="20*" MinWidth="110" />
             <controls:ColumnaTexto Header="Lote · Tablón" Binding="{Binding UbicacionTexto}" Width="18*" MinWidth="100" />
             <controls:ColumnaTexto Header="Cosecha" Binding="{Binding TipoCosechaTexto}" Width="9*" MinWidth="66" />
-            <controls:ColumnaTexto Header="Chuto" Binding="{Binding VehiculoPlaca}" Width="9*" MinWidth="70" />
-            <controls:ColumnaTexto Header="Remolque" Binding="{Binding RemolquePlaca}" Width="9*" MinWidth="80" />
+            <controls:ColumnaTexto Header="Vehículo" Binding="{Binding VehiculoTexto}" Width="14*" MinWidth="110" />
+            <controls:ColumnaTexto Header="Remolques" Binding="{Binding PlacasRemolques}" Width="9*" MinWidth="80" />
             <controls:ColumnaNumero Header="Recorrido" Binding="{Binding KilometrosTexto}" Width="9*" MinWidth="78" />
             <controls:ColumnaNumero Header="Neto (t)" Width="8*" MinWidth="64"
                                     Binding="{Binding PesoNetoT, StringFormat={}{0:N3}}" />

@@ -49,9 +49,7 @@ public class CuentaBancaria : IEntidad<int>, IDeOrganizacion
     public string NumeroCuenta { get; set; } = string.Empty;
 
     /// <summary>
-    /// Moneda, como texto ("Bs", "USD"). PROVISIONAL: no hay conversión entre monedas ni tasa
-    /// de cambio, así que una cuenta en divisas suma su propio saldo y no se mezcla con las
-    /// demás. Pendiente de definir con el socio si hace falta consolidar.
+    /// Moneda del saldo y de sus movimientos. El catálogo conserva los códigos de las cuentas existentes.
     /// </summary>
     public string Moneda { get; set; } = "Bs";
 

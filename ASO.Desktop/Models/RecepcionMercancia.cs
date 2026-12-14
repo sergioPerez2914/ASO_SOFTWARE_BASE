@@ -27,6 +27,10 @@ public class RecepcionMercancia : IEntidad<int>, IDeOrganizacion
     /// <summary>Nucleo (organizacion) duenno de la fila; lo estampa AsoDbContext.SaveChanges.</summary>
     public int OrganizacionId { get; set; }
 
+    public Moneda? MonedaImporte { get; set; }
+    public decimal? TasaBcvReferencia { get; set; }
+    public DateOnly? FechaBcvReferencia { get; set; }
+
     public int Id { get; set; }
 
     public DateTime Fecha { get; set; }
@@ -83,22 +87,23 @@ public class RecepcionMercancia : IEntidad<int>, IDeOrganizacion
 /// realmente llegó. <see cref="CantidadPedida"/> es solo de referencia; <see cref="CantidadRecibida"/>
 /// es la que mueve el stock al confirmar, y puede diferir de la pedida.
 ///
-/// Una línea de diésel elige aquí, además, su <see cref="Presentacion"/> — la empresa no tiene una
-/// cisterna común que asignar, así que <c>ComprasService.ConfirmarRecepcion</c> resuelve solo (la
-/// busca o la crea) el único <see cref="StockCombustible"/> general "Diesel" al que se suma la
-/// cantidad recibida.
+/// La presentación determina si el gasoil entra a depósitos o al saldo de un tipo de envase.
 /// </summary>
 public class RecepcionMercanciaLinea
 {
-    /// <summary>Presentaciones habituales en que llega el diésel. Solo descriptiva — a diferencia
-    /// de <see cref="Lubricante.Presentaciones"/> no tiene una conversión a litros fija, porque el
-    /// envase real no tiene una capacidad estándar (un tambor puede traer 180 L o 210 L según de
-    /// dónde salga): por eso el litraje siempre se captura aparte, directo, nunca derivado del
-    /// envase. Se elige aquí, al recibir, no antes: a diferencia de Lubricante, el precio del
-    /// diésel no depende de en qué venga envasado, así que no hace falta fijarlo desde la
-    /// cotización.</summary>
+    /// <summary>Presentaciones de gasoil. La cantidad se captura en litros al recibir.</summary>
     public static readonly IReadOnlyList<string> PresentacionesDiesel =
         ["Tambor/Barril", "Cisterna móvil (pipa)", "Bidón/Galonera", "Granel"];
+
+    public ClaseStockCombustible? ClaseDestinoGasoil => Presentacion switch
+    {
+        "Granel" or "Cisterna móvil (pipa)" => ClaseStockCombustible.Deposito,
+        "Bidón/Galonera" => ClaseStockCombustible.Galoneras,
+        "Tambor/Barril" => ClaseStockCombustible.TamboresBarriles,
+        _ => null
+    };
+
+    public List<DestinoRecepcionCombustible> DestinosCombustible { get; set; } = [];
 
     public TipoInsumo TipoInsumo { get; set; }
 
@@ -106,8 +111,9 @@ public class RecepcionMercanciaLinea
     public TipoCombustible? TipoCombustibleSolicitado { get; set; }
     public string? TipoLubricante { get; set; }
 
+    // Origen de las recepciones anteriores al registro de destinos por línea.
     public int? StockCombustibleId { get; set; }
-    public string StockCombustibleNombre { get; set; } = string.Empty;   // snapshot
+    public string StockCombustibleNombre { get; set; } = string.Empty;
 
     /// <summary>Marca/clase, heredadas de la orden de compra que decidió qué comprar — de solo
     /// lectura aquí, no se eligen en la recepción.</summary>
@@ -128,7 +134,7 @@ public class RecepcionMercanciaLinea
     /// una búsqueda por contenido sería ambigua. Solo aplica a Lubricante.</summary>
     public decimal PrecioUnitario { get; set; }
 
-    /// <summary>Marca concreta de lubricante (catálogo <see cref="Lubricante"/>) a la que se
+    /// <summary>Marca concreta de lubricante (catálogo el catálogo anterior de lubricantes) a la que se
     /// suma la cantidad recibida. Ya no lo elige el almacenista: <c>ComprasService.ConfirmarRecepcion</c>
     /// lo resuelve solo (lo busca o lo crea) a partir de Marca+Clase+Grado, que ya vienen fijados
     /// desde la orden de compra. Se conserva en la línea para trazabilidad y para poder anular.</summary>
@@ -160,14 +166,14 @@ public class RecepcionMercanciaLinea
     public bool EsCombustible => TipoInsumo == TipoInsumo.Combustible;
 
     /// <summary>Distingue, dentro de una línea de combustible, a qué catálogo se suma la
-    /// cantidad recibida: Diésel va a <see cref="StockCombustible"/>, Lubricante a <see cref="Lubricante"/>.</summary>
+    /// cantidad recibida: Diésel va a <see cref="StockCombustible"/>, Lubricante a el catálogo anterior de lubricantes.</summary>
     public bool EsDiesel => EsCombustible && TipoCombustibleSolicitado == TipoCombustible.Diesel;
 
     public bool EsLubricante => EsCombustible && TipoCombustibleSolicitado == TipoCombustible.Lubricante;
 
     public bool EsRepuesto => TipoInsumo == TipoInsumo.Repuesto;
 
-    public string TipoInsumoTexto => EsCombustible ? "Combustible" : "Repuesto";
+    public string TipoInsumoTexto => EsCombustible ? "Combustible" : "Artículo de almacén";
 
     public string DestinoTexto => EsCombustible
         ? (TipoCombustibleSolicitado == TipoCombustible.Lubricante
@@ -190,5 +196,20 @@ public class RecepcionMercanciaLinea
         }
     }
 
-    public RecepcionMercanciaLinea Clonar() => (RecepcionMercanciaLinea)MemberwiseClone();
+    public RecepcionMercanciaLinea Clonar()
+    {
+        var copia = (RecepcionMercanciaLinea)MemberwiseClone();
+        copia.DestinosCombustible = DestinosCombustible.Select(d => new DestinoRecepcionCombustible(d.StockId, d.Litros)
+        {
+            Nombre = d.Nombre
+        }).ToList();
+        return copia;
+    }
+}
+
+public sealed class DestinoRecepcionCombustible(int stockId, decimal litros)
+{
+    public int StockId { get; private set; } = stockId;
+    public decimal Litros { get; private set; } = litros;
+    public string Nombre { get; set; } = string.Empty;
 }

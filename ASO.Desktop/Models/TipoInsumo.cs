@@ -1,10 +1,7 @@
 namespace ASO.Desktop.Models;
 
 /// <summary>
-/// A qué apunta una línea de compra: el stock de combustible/aceite o el catálogo de
-/// repuestos. Lo comparten las líneas de <see cref="Requisicion"/>, <see cref="OrdenCompra"/> y
-/// la futura Recepción de mercancía, para que las tres sepan si el efecto de inventario recae
-/// sobre <see cref="StockCombustible"/> o sobre <see cref="InventoryItem"/>.
+/// Origen del movimiento de inventario de una línea de compra.
 /// </summary>
 public enum TipoInsumo
 {
@@ -13,11 +10,7 @@ public enum TipoInsumo
 }
 
 /// <summary>
-/// Qué se solicita cuando la línea es de combustible: diésel (para máquinas y transporte) o
-/// lubricante — y si es lubricante, su grado/viscosidad va aparte
-/// (<c>RequisicionLinea.TipoLubricante</c> / <c>OrdenCompraLinea.TipoLubricante</c>, p. ej.
-/// "20W50"). No hay stock que elegir todavía: la empresa guarda el aceite en la presentación en
-/// que llega (barril, garrafa), no en un envase común rastreable por catálogo.
+/// El valor Lubricante se conserva para leer los documentos anteriores al catálogo único de Almacén.
 /// </summary>
 public enum TipoCombustible
 {

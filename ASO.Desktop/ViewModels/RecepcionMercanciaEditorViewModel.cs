@@ -5,22 +5,7 @@ using ASO.Desktop.Models;
 
 namespace ASO.Desktop.ViewModels;
 
-/// <summary>
-/// Edición de una recepción en borrador: corregir la cantidad realmente recibida de cada línea
-/// (nace prellenada con la cantidad pedida) y, para las líneas de diésel, elegir en qué
-/// presentación llegó — la empresa no tiene una cisterna común que asignar, así que
-/// <c>ComprasService.ConfirmarRecepcion</c> resuelve solo el stock general "Diesel" al que se
-/// suma. Las líneas de lubricante no piden presentación aquí: ya viene fijada desde la orden de
-/// compra (Marca, Clase, Grado y Presentación se deciden al armar la orden, no al recibir) — el
-/// <see cref="Lubricante"/> concreto lo resuelve <c>ComprasService.ConfirmarRecepcion</c> solo (lo
-/// busca o lo crea) por Marca+Clase+Grado. Las líneas no se agregan ni se quitan aquí — vienen
-/// fijas de la orden de compra de origen.
-///
-/// Es el único lugar para corregir estos datos: la ventana de "Confirmar"
-/// (<see cref="ConfirmarRecepcionEditorViewModel"/>) ya no repite esta grilla — solo pide quién
-/// recibió. Si algo queda incompleto (p. ej. la presentación de una línea de diésel), Confirmar lo
-/// rechaza señalando que se corrija aquí.
-/// </summary>
+/// <summary>Captura lo recibido de una orden y el destino del gasoil o de los artículos de Almacén.</summary>
 public sealed class RecepcionMercanciaEditorViewModel : CrudEditorViewModelBase<RecepcionMercancia>
 {
     private readonly RecepcionMercancia _original;

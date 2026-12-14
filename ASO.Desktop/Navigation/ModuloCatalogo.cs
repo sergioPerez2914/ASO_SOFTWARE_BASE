@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using ASO.Desktop.Controls;
 
@@ -88,8 +88,8 @@ public static class ModuloCatalogo
             "Existencias de repuestos, combustible y producto.",
             Iconos.Inventario,
             [
-                new Submodulo("Inventario.Repuestos", "Repuestos",
-                    "Stock de repuestos y consumibles de taller.", Iconos.Repuestos),
+                new Submodulo("Inventario.Repuestos", "Almacén",
+                    "Existencias de repuestos, materiales de oficina y otros consumibles.", Iconos.Repuestos),
                 new Submodulo("Inventario.Combustible", "Combustible",
                     "Existencia en stock, despachos y rendimiento.", Iconos.Combustible),
                 new Submodulo("Inventario.Producto", "Producto",
@@ -107,9 +107,7 @@ public static class ModuloCatalogo
                 new Submodulo("Nomina.Liquidaciones", "Liquidaciones",
                     "Cálculo y cierre de nómina por período.", Iconos.Liquidaciones),
                 new Submodulo("Nomina.Empleados", "Empleados",
-                    "Padrón de personal, cargos y datos de contratación.", Iconos.Empleados),
-                new Submodulo("Nomina.Horarios", "Gestión de Horarios",
-                    "Turnos, jornadas y asistencia.", Iconos.Horarios)
+                    "Padrón de personal, cargos y datos de contratación.", Iconos.Empleados)
             ]),
 
         new Modulo(

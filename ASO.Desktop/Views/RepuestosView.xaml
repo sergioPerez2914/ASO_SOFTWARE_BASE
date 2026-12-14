@@ -32,6 +32,8 @@
       <RadioButton Content="Salidas de almacén" GroupName="VistaInventario"
                    Style="{StaticResource SegmentedTabStyle}"
                    IsChecked="{Binding EsSalidas, Mode=TwoWay}" />
+      <RadioButton Content="Ingresos por ajuste" GroupName="VistaInventario"
+                   Style="{StaticResource SegmentedTabStyle}" IsChecked="{Binding EsAjustes, Mode=TwoWay}" />
     </StackPanel>
 
     <Border Grid.Row="1" Style="{StaticResource TabStripStyle}" VerticalAlignment="Bottom" />
@@ -80,6 +82,9 @@
                     Command="{Binding AgregarCommand}" />
             <Button Content="Editar" Style="{StaticResource SecondaryButtonStyle}"
                     Command="{Binding EditarCommand}" />
+            <Button Content="Ver ficha" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding VerArticuloCommand}" />
+            <Button Content="Ingreso por ajuste" Style="{StaticResource SecondaryButtonStyle}"
+                    Command="{Binding RegistrarAjusteCommand}" />
             <Button Content="Registrar salida" Style="{StaticResource SecondaryButtonStyle}"
                     Command="{Binding RegistrarSalidaCommand}" />
             <Button Content="Eliminar" Style="{StaticResource SecondaryButtonStyle}"
@@ -96,14 +101,15 @@
                     SelectedItem="{Binding SelectedItem}">
             <DataGrid.Columns>
               <controls:ColumnaTexto Header="Código" Binding="{Binding Codigo}" Width="9*" MinWidth="76" />
-              <controls:ColumnaTexto Header="Artículo" Binding="{Binding Nombre}" Width="24*" MinWidth="130" />
+              <controls:ColumnaTexto Header="Descripción" Binding="{Binding Nombre}" Width="24*" MinWidth="130" />
               <controls:ColumnaTexto Header="Categoría" Binding="{Binding Categoria}" Width="16*" MinWidth="94" />
               <controls:ColumnaTexto Header="Ubicación" Binding="{Binding Ubicacion}" Width="11*" MinWidth="84" />
               <controls:ColumnaNumero Header="Existencia" Binding="{Binding StockTexto}" Width="11*" MinWidth="84" />
               <controls:ColumnaNumero Header="Mínimo" Width="8*" MinWidth="70"
                                       Binding="{Binding StockMinimo, StringFormat={}{0:N2}}" />
-              <controls:ColumnaNumero Header="Valor (USD)" Width="12*" MinWidth="84"
-                                      Binding="{Binding ValorTotal, StringFormat={}{0:N2}}" />
+              <controls:ColumnaTexto Header="Último costo unitario" Binding="{Binding UltimoCostoTexto}" Width="15*" MinWidth="132" />
+              <controls:ColumnaTexto Header="Valor" Width="12*" MinWidth="84"
+                                      Binding="{Binding ValorTotalTexto}" />
               <DataGridTemplateColumn Header="Estado" Width="96">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
@@ -118,7 +124,7 @@
 
           <controls:EmptyState Icono="{x:Static controls:Iconos.Repuestos}"
                                Titulo="No hay artículos en el catálogo"
-                               Detalle="Da de alta un repuesto o consumible para controlar su existencia."
+                               Detalle="Da de alta un artículo para controlar su existencia."
                                Visibility="{Binding HasItems, ElementName=Tabla1, Converter={StaticResource SinItemsAVis}}" />
         </Grid>
       </Border>
@@ -184,11 +190,11 @@
               <controls:ColumnaTexto Header="Nº" Binding="{Binding Id}" Width="44" />
               <controls:ColumnaTexto Header="Fecha" Width="10*" MinWidth="82"
                                      Binding="{Binding Fecha, StringFormat={}{0:dd/MM/yyyy}}" />
-              <controls:ColumnaTexto Header="Artículo" Binding="{Binding ArticuloNombre}" Width="22*" MinWidth="130" />
+              <controls:ColumnaTexto Header="Descripción" Binding="{Binding ArticuloNombre}" Width="22*" MinWidth="130" />
               <controls:ColumnaNumero Header="Cantidad" Binding="{Binding CantidadTexto}" Width="11*" MinWidth="84" />
               <controls:ColumnaTexto Header="Destino" Binding="{Binding DestinoTexto}" Width="18*" MinWidth="110" />
               <controls:ColumnaTexto Header="Mant." Binding="{Binding MantenimientoTexto}" Width="7*" MinWidth="64" />
-              <controls:ColumnaNumero Header="Costo (USD)" Binding="{Binding CostoTotalTexto}" Width="9*" MinWidth="74" />
+              <controls:ColumnaTexto Header="Costo" Binding="{Binding CostoTotalTexto}" Width="9*" MinWidth="74" />
               <DataGridTemplateColumn Header="Estado" Width="96">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
@@ -205,6 +211,36 @@
                                Titulo="No hay salidas de almacén"
                                Detalle="Las salidas descuentan existencia y cargan el costo al activo."
                                Visibility="{Binding HasItems, ElementName=Tabla2, Converter={StaticResource SinItemsAVis}}" />
+        </Grid>
+      </Border>
+    </Grid>
+    <Grid Grid.Row="2" Margin="0,16,0,0" Visibility="{Binding MostrarAjustes, Converter={StaticResource BoolToVis}}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+      <Border Style="{StaticResource ToolbarStyle}">
+        <Button Content="Ingreso por ajuste" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left"
+                Command="{Binding RegistrarAjusteCommand}" />
+      </Border>
+      <Border Grid.Row="1" Style="{StaticResource SectionCardStyle}" Padding="0">
+        <Grid>
+          <DataGrid x:Name="TablaAjustes" Style="{StaticResource DataGridStyle}" ItemsSource="{Binding Ajustes}">
+            <DataGrid.Columns>
+              <controls:ColumnaTexto Header="Fecha" Binding="{Binding FechaTexto}" Width="15*" MinWidth="130" />
+              <controls:ColumnaTexto Header="Código" Binding="{Binding ArticuloCodigo}" Width="12*" MinWidth="86" />
+              <controls:ColumnaTexto Header="Descripción" Binding="{Binding ArticuloNombre}" Width="17*" MinWidth="120" />
+              <controls:ColumnaTexto Header="Categoría" Binding="{Binding Categoria}" Width="12*" MinWidth="85" />
+              <controls:ColumnaNumero Header="Ingreso" Binding="{Binding CantidadTexto}" Width="11*" MinWidth="80" />
+              <controls:ColumnaNumero Header="Antes" Binding="{Binding ExistenciaAnterior, StringFormat=N2}" Width="8*" MinWidth="62" />
+              <controls:ColumnaNumero Header="Después" Binding="{Binding ExistenciaResultante, StringFormat=N2}" Width="8*" MinWidth="71" />
+              <controls:ColumnaTexto Header="Costo registrado" Binding="{Binding CostoTexto}" Width="12*" MinWidth="105" />
+              <controls:ColumnaTexto Header="Motivo" Binding="{Binding Motivo}" Width="18*" MinWidth="110" />
+              <controls:ColumnaTexto Header="Registró" Binding="{Binding RegistradoPor}" Width="12*" MinWidth="95" />
+            </DataGrid.Columns>
+          </DataGrid>
+          <controls:EmptyState Icono="{x:Static controls:Iconos.Inventario}" Titulo="No hay ingresos por ajuste"
+                               Visibility="{Binding HasItems, ElementName=TablaAjustes, Converter={StaticResource SinItemsAVis}}" />
         </Grid>
       </Border>
     </Grid>

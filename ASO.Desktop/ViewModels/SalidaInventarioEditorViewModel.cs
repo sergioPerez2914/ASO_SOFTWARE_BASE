@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
+using System.Windows.Data;
+using System.Windows.Input;
 using ASO.Desktop.Models;
 using ASO.Desktop.Services;
 
@@ -25,25 +28,35 @@ public sealed class SalidaInventarioEditorViewModel : CrudEditorViewModelBase<Sa
     {
         _original = original;
         _mantenimientos = mantenimientos;
+        QuitarDestinoCommand = new RelayCommand(() => ActivoSeleccionado = null, () => ActivoSeleccionado is not null);
 
-        Articulos = articulos.GetAll().OrderBy(a => a.Nombre).ToList();
+        var catalogo = articulos.GetAll().OrderBy(a => a.Nombre).ToList();
+        Articulos = new ListCollectionView(catalogo)
+        {
+            Filter = item => item is InventoryItem articulo &&
+                (ActivoSeleccionado is null || articulo.AdmiteDestinoFlota)
+        };
         Activos = activos.GetAll().OrderBy(a => a.Codigo).ToList();
 
         Fecha = original.Fecha == default ? DateTime.Today : original.Fecha;
         Cantidad = original.Cantidad == 0 ? string.Empty : original.Cantidad.ToString("0.##");
         Motivo = original.Motivo;
 
-        ArticuloSeleccionado = Articulos.FirstOrDefault(a => a.Codigo == original.ArticuloCodigo);
-        ActivoSeleccionado = Activos.FirstOrDefault(a => a.Id == original.ActivoId);
-        RecargarMantenimientos();
-        MantenimientoSeleccionado = Mantenimientos.FirstOrDefault(m => m.Id == original.MantenimientoId);
+        ArticuloSeleccionado = catalogo.FirstOrDefault(a => a.Codigo == original.ArticuloCodigo);
+        if (PuedeImputar)
+        {
+            ActivoSeleccionado = Activos.FirstOrDefault(a => a.Id == original.ActivoId);
+            MantenimientoSeleccionado = Mantenimientos.FirstOrDefault(m => m.Id == original.MantenimientoId);
+        }
     }
 
     public override string Titulo => _original.Id == 0 ? "Nueva salida de almacén" : $"Editar salida Nº {_original.Id}";
     public override double AnchoEditor => Ancho.Estandar;
 
-    public IReadOnlyList<InventoryItem> Articulos { get; }
+    public ICollectionView Articulos { get; }
     public IReadOnlyList<ActivoFlota> Activos { get; }
+    public bool PuedeImputar => ArticuloSeleccionado?.AdmiteDestinoFlota != false;
+    public ICommand QuitarDestinoCommand { get; }
 
     private IReadOnlyList<MantenimientoRegistro> _mantenimientosDelActivo = [];
     public IReadOnlyList<MantenimientoRegistro> Mantenimientos
@@ -59,7 +72,10 @@ public sealed class SalidaInventarioEditorViewModel : CrudEditorViewModelBase<Sa
         set
         {
             if (SetProperty(ref _articuloSeleccionado, value))
+            {
                 OnPropertyChanged(nameof(ExistenciaTexto));
+                OnPropertyChanged(nameof(PuedeImputar));
+            }
         }
     }
 
@@ -69,10 +85,14 @@ public sealed class SalidaInventarioEditorViewModel : CrudEditorViewModelBase<Sa
         get => _activoSeleccionado;
         set
         {
+            if (value is not null && !PuedeImputar)
+                return;
+
             if (SetProperty(ref _activoSeleccionado, value))
             {
-                RecargarMantenimientos();
                 MantenimientoSeleccionado = null;
+                RecargarMantenimientos();
+                Articulos.Refresh();
             }
         }
     }
@@ -107,7 +127,7 @@ public sealed class SalidaInventarioEditorViewModel : CrudEditorViewModelBase<Sa
 
     /// <summary>Existencia del artículo elegido, para decidir con el dato a la vista.</summary>
     public string ExistenciaTexto => ArticuloSeleccionado is { } a
-        ? $"Existencia disponible: {a.StockActual:N2} {a.Unidad} · costo {a.CostoUnitario:N2} / {a.Unidad}"
+        ? $"Existencia disponible: {a.StockActual:N2} {a.Unidad} · costo {Dinero.Texto(a.CostoUnitario, a.MonedaCosto)} / {a.Unidad}"
         : "Seleccione un artículo para ver su existencia.";
 
     private void RecargarMantenimientos() =>
@@ -126,6 +146,12 @@ public sealed class SalidaInventarioEditorViewModel : CrudEditorViewModelBase<Sa
         if (!decimal.TryParse(Cantidad, out var cantidad) || cantidad <= 0)
         {
             error = "La cantidad debe ser un número mayor que cero.";
+            return false;
+        }
+
+        if (!PuedeImputar && (ActivoSeleccionado is not null || MantenimientoSeleccionado is not null))
+        {
+            error = "Solo los artículos de la categoría Repuestos se pueden cargar a flota o mantenimiento.";
             return false;
         }
 

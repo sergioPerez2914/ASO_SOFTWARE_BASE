@@ -1,10 +1,9 @@
-﻿<UserControl x:Class="ASO.Desktop.Views.RequisicionEditorView"
+<UserControl x:Class="ASO.Desktop.Views.RequisicionEditorView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:controls="clr-namespace:ASO.Desktop.Controls"
-             xmlns:vm="clr-namespace:ASO.Desktop.ViewModels"
              mc:Ignorable="d"
              d:DesignWidth="760">
 
@@ -12,49 +11,14 @@
     <TextBlock Text="Agregar línea" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,4" />
 
     <StackPanel Orientation="Horizontal">
-      <RadioButton Content="Combustible" GroupName="TipoLinea" Margin="0,0,8,0"
+      <RadioButton Content="Gasoil" GroupName="TipoLinea" Margin="0,0,8,0"
                    Style="{StaticResource RangeToggleStyle}"
                    IsChecked="{Binding EsLineaCombustible, Mode=OneWay}"
                    Command="{Binding CambiarTipoLineaCommand}" CommandParameter="Combustible" />
-      <RadioButton Content="Repuesto" GroupName="TipoLinea"
+      <RadioButton Content="Artículo de almacén" GroupName="TipoLinea"
                    Style="{StaticResource RangeToggleStyle}"
                    IsChecked="{Binding EsLineaRepuesto, Mode=OneWay}"
                    Command="{Binding CambiarTipoLineaCommand}" CommandParameter="Repuesto" />
-    </StackPanel>
-
-    <!-- Combustible: diésel o lubricante. Tipo/Grado solo ocupan sitio cuando aplican -->
-    <StackPanel Visibility="{Binding EsLineaCombustible, Converter={StaticResource BoolToVis}}"
-                Margin="0,8,0,0">
-      <StackPanel Orientation="Horizontal">
-        <RadioButton Content="Diésel" GroupName="TipoCombustibleLinea" Margin="0,0,8,0"
-                     Style="{StaticResource RangeToggleStyle}"
-                     IsChecked="{Binding EsLineaDiesel, Mode=OneWay}"
-                     Command="{Binding CambiarTipoCombustibleCommand}" CommandParameter="Diesel" />
-        <RadioButton Content="Lubricante" GroupName="TipoCombustibleLinea"
-                     Style="{StaticResource RangeToggleStyle}"
-                     IsChecked="{Binding EsLineaLubricante, Mode=OneWay}"
-                     Command="{Binding CambiarTipoCombustibleCommand}" CommandParameter="Lubricante" />
-      </StackPanel>
-
-      <Grid Margin="0,8,0,0" Visibility="{Binding EsLineaLubricante, Converter={StaticResource BoolToVis}}">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="12" />
-          <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-
-        <controls:FormField Grid.Column="0" Etiqueta="Tipo">
-          <ComboBox Style="{StaticResource FormComboBoxStyle}"
-                    ItemsSource="{x:Static vm:RequisicionEditorViewModel.TiposLubricante}"
-                    SelectedItem="{Binding TipoLubricanteSeleccionado}" />
-        </controls:FormField>
-
-        <controls:FormField Grid.Column="2" Etiqueta="Grado">
-          <ComboBox Style="{StaticResource FormComboBoxStyle}"
-                    ItemsSource="{x:Static vm:RequisicionEditorViewModel.GradosViscosidadLubricante}"
-                    SelectedItem="{Binding GradoViscosidadSeleccionado}" />
-        </controls:FormField>
-      </Grid>
     </StackPanel>
 
     <!-- Repuesto: escribir para buscar entre los del catálogo, o elegir uno del desplegable. -->

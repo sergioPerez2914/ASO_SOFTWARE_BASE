@@ -94,7 +94,7 @@ public class Tarifa : IEntidad<int>, IDeOrganizacion
         _ => "km"
     };
 
-    public string MontoTexto => $"{MontoPorUnidad:N2} / {UnidadCorta}";
+    public string MontoTexto => $"{MontoPorUnidad:N2} USD / {UnidadCorta}";
 
     public string VigenciaTexto => VigenteHasta is { } hasta
         ? $"{VigenteDesde:dd/MM/yyyy} – {hasta:dd/MM/yyyy}"

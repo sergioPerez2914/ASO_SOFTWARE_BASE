@@ -17,12 +17,13 @@
                ToolTip="El número que trae la factura del proveedor" />
     </controls:FormField>
 
+    <controls:FormField Etiqueta="Fecha de emisión del proveedor">
+      <DatePicker Style="{StaticResource FormDatePickerStyle}" SelectedDate="{Binding FechaEmision}" />
+    </controls:FormField>
     <controls:FormField Etiqueta="Vencimiento">
       <DatePicker Style="{StaticResource FormDatePickerStyle}"
                   SelectedDate="{Binding FechaVencimiento}" />
     </controls:FormField>
 
-    <TextBlock Text="El proveedor, las líneas y el monto ya vienen de la orden de compra."
-               FontSize="{StaticResource FsCaption}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,8,0,0" />
   </StackPanel>
 </UserControl>

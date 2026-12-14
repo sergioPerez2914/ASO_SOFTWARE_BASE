@@ -21,14 +21,37 @@ public class SqlFacturaClienteDataSource : SqlAgregadoDataSource<FacturaCliente,
     protected override void CopiarHijos(FacturaCliente destino, FacturaCliente origen)
         => destino.Lineas = origen.Lineas;
 
+    public override void Delete(int id) => EliminarEnTransaccion(id, db =>
+        db.FacturasCliente.Where(f => f.Id == id && f.Estado == EstadoFacturaCliente.Borrador)
+            .ExecuteUpdate(c => c.SetProperty(f => f.Estado, f => f.Estado)));
+
     public FacturaCliente Emitir(FacturaCliente factura)
     {
+        var organizacionId = Ambito.Exigir();
+        if (factura.TasaBcvEmision is not > 0 || factura.FechaTasaBcvEmision is null)
+            throw new InvalidOperationException("Confirma la tasa BCV antes de emitir la factura.");
+
         using var db = new AsoDbContext();
         using var transaccion = db.Database.BeginTransaction(System.Data.IsolationLevel.RepeatableRead);
-        var filas = db.FacturasCliente.Where(f => f.Id == factura.Id && f.Estado == EstadoFacturaCliente.Borrador)
+        var emisor = db.Organizaciones.AsNoTracking()
+            .SingleOrDefault(o => o.Id == organizacionId)
+            ?? throw new InvalidOperationException("No se encontró el núcleo de la factura.");
+        if (emisor.ErrorDatosEmisor() is { } error)
+            throw new InvalidOperationException($"{error} Completa los datos en Administración → Núcleo.");
+
+        var filas = db.FacturasCliente.Where(f => f.Id == factura.Id && f.OrganizacionId == organizacionId
+                && f.Estado == EstadoFacturaCliente.Borrador)
             .ExecuteUpdate(c => c.SetProperty(f => f.Estado, factura.Estado)
                 .SetProperty(f => f.FechaEmision, factura.FechaEmision)
-                .SetProperty(f => f.FechaVencimiento, factura.FechaVencimiento));
+                .SetProperty(f => f.FechaVencimiento, factura.FechaVencimiento)
+                .SetProperty(f => f.EmisorRazonSocial, emisor.RazonSocial)
+                .SetProperty(f => f.EmisorRif, Rif.Normalizar(emisor.Rif))
+                .SetProperty(f => f.EmisorDireccionFiscal, emisor.DireccionFiscal)
+                .SetProperty(f => f.EmisorTelefono, emisor.Telefono)
+                .SetProperty(f => f.EmisorCodigoCam, emisor.CodigoCam)
+                .SetProperty(f => f.TasaBcvEmision, factura.TasaBcvEmision)
+                .SetProperty(f => f.FechaTasaBcvEmision, factura.FechaTasaBcvEmision)
+                .SetProperty(f => f.TasaBcvUltimaDisponible, factura.TasaBcvUltimaDisponible));
         if (filas == 0)
             throw new InvalidOperationException("La factura ya no está en borrador.");
 
@@ -60,6 +83,37 @@ public class SqlFacturaClienteDataSource : SqlAgregadoDataSource<FacturaCliente,
                 consulta.ExecuteUpdate(c => c.SetProperty(r => r.ServiciosConfirmadosParaCobro, servicios));
         }
 
+        transaccion.Commit();
+        CambiosDeDatos.Publicar();
+        return guardada;
+    }
+
+    public FacturaCliente Anular(FacturaCliente factura)
+    {
+        using var db = new AsoDbContext();
+        using var transaccion = db.Database.BeginTransaction();
+        var filas = db.FacturasCliente.Where(f => f.Id == factura.Id &&
+                (f.Estado == EstadoFacturaCliente.Borrador || f.Estado == EstadoFacturaCliente.Emitida))
+            .ExecuteUpdate(c => c.SetProperty(f => f.Estado, EstadoFacturaCliente.Anulada)
+                .SetProperty(f => f.MotivoAnulacion, factura.MotivoAnulacion)
+                .SetProperty(f => f.FechaAnulacion, factura.FechaAnulacion));
+        if (filas != 1)
+            throw new InvalidOperationException("La factura cambió de estado. Vuelve a abrirla.");
+
+        var remesas = db.Remesas.Where(r => r.FacturaClienteId == factura.Id);
+        var liberadas = remesas.Select(r => r.Id).ToList();
+        remesas.ExecuteUpdate(c => c.SetProperty(r => r.FacturaClienteId, (int?)null));
+        foreach (var id in liberadas)
+            db.EventosOperacion.Add(new EventoOperacion
+            {
+                RemesaId = id,
+                Tipo = TipoEventoOperacion.Facturacion,
+                FechaHora = DateTime.Now,
+                Descripcion = $"Anulada la factura {factura.NumeroTexto}: la remesa vuelve a estar pendiente de facturar.",
+                OrigenId = factura.Id
+            });
+        db.SaveChanges();
+        var guardada = Incluir(db.FacturasCliente.AsNoTracking()).Single(f => f.Id == factura.Id);
         transaccion.Commit();
         CambiosDeDatos.Publicar();
         return guardada;

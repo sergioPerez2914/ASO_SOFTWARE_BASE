@@ -17,4 +17,10 @@ public interface IMovimientoBancoDataSource : ICrudDataSource<MovimientoBanco, i
     /// tenga ya el suyo.
     /// </summary>
     IEnumerable<MovimientoBanco> GetByOrigen(OrigenMovimiento origen, int origenId);
+
+    MovimientoBanco AsentarDocumento(MovimientoBanco movimiento);
+    MovimientoBanco AnularConOrigen(int id, string motivo);
+    MovimientoBanco RevisarHistorico(MovimientoBanco revisado);
+    void AsentarTransferencia(MovimientoBanco salida, MovimientoBanco entrada);
+    MovimientoBanco CambiarConciliacion(int id, int? usuarioId);
 }

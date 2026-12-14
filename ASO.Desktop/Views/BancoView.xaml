@@ -108,6 +108,7 @@
                 <ComboBoxItem Content="Conciliados" />
                 <ComboBoxItem Content="Entradas" />
                 <ComboBoxItem Content="Salidas" />
+                <ComboBoxItem Content="Por revisar" />
                 <ComboBoxItem Content="Anulados" />
               </controls:FiltroDropdown>
 
@@ -136,6 +137,8 @@
                       Command="{Binding EditarCommand}" />
               <Button Content="Conciliar" Style="{StaticResource SecondaryButtonStyle}"
                       Command="{Binding ConciliarCommand}" />
+              <Button Content="Revisar histórico" Style="{StaticResource SecondaryButtonStyle}"
+                      Command="{Binding RevisarHistoricoCommand}" />
               <Button Content="Desconciliar" Style="{StaticResource SecondaryButtonStyle}"
                       Command="{Binding DesconciliarCommand}" />
               <Button Content="Anular" Style="{StaticResource SecondaryButtonStyle}"
@@ -159,6 +162,8 @@
                 <controls:ColumnaTexto Header="Categoría" Binding="{Binding CategoriaTexto}" Width="13*" MinWidth="100" />
                 <controls:ColumnaTexto Header="Documento" Binding="{Binding DocumentoTexto}" Width="12*" MinWidth="90" />
                 <controls:ColumnaTexto Header="Referencia" Binding="{Binding Referencia}" Width="10*" MinWidth="80" />
+                <controls:ColumnaTexto Header="Moneda" Binding="{Binding MonedaReal}" Width="65" />
+                <controls:ColumnaTexto Header="BCV aplicado" Binding="{Binding TasaBcvTexto}" Width="145" />
                 <controls:ColumnaNumero Header="Entrada" Binding="{Binding EntradaTexto}" Width="10*" MinWidth="80">
                   <controls:ColumnaNumero.ElementStyle>
                     <Style TargetType="TextBlock">
@@ -186,6 +191,16 @@
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
               </DataGrid.Columns>
+              <DataGrid.RowDetailsTemplate>
+                <DataTemplate>
+                  <WrapPanel Margin="12,6">
+                    <TextBlock Text="{Binding ResumenLiquidacion}" Margin="0,0,16,0" />
+                    <TextBlock Text="{Binding DiferenciaTexto, StringFormat='Diferencia {0}'}" Margin="0,0,16,0" />
+                    <TextBlock Text="{Binding Comprobante, StringFormat='Comprobante {0}'}" Margin="0,0,16,0" />
+                    <TextBlock Text="{Binding MotivoDiferencia}" />
+                  </WrapPanel>
+                </DataTemplate>
+              </DataGrid.RowDetailsTemplate>
             </DataGrid>
 
             <controls:EmptyState Icono="{x:Static controls:Iconos.Banco}"

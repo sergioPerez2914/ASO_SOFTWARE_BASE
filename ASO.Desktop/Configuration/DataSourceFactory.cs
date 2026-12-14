@@ -1,6 +1,7 @@
-﻿using ASO.Desktop.BD;
+using ASO.Desktop.BD;
 using ASO.Desktop.Models;
 using ASO.Desktop.Services;
+using System.Net.Http;
 
 namespace ASO.Desktop.Configuration;
 
@@ -35,8 +36,6 @@ public static class DataSourceFactory
     private static IProveedorDataSource? _proveedores;
     private static IFacturaProveedorDataSource? _facturasProveedor;
     private static IStockCombustibleDataSource? _stockCombustible;
-    private static ILubricanteDataSource? _lubricantes;
-    private static IMarcaLubricanteDataSource? _marcasLubricante;
     private static IValeCombustibleDataSource? _valesCombustible;
     private static IRecargaCombustibleDataSource? _recargasCombustible;
     private static IConceptoNominaDataSource? _conceptosNomina;
@@ -53,6 +52,11 @@ public static class DataSourceFactory
     private static IZafraDataSource? _zafras;
     private static IAuthService? _auth;
     private static IAjustesStore? _ajustesStore;
+
+    public static TasaBcvService TasaBcv { get; } = new(
+        new SqlTasaBcvDataSource(),
+        new DolarApiTasaBcvProveedor(new HttpClient { Timeout = TimeSpan.FromSeconds(10) }),
+        TimeProvider.System);
 
     public static IEmpleadoDataSource CrearEmpleados() =>
         _empleados ??= new SqlEmpleadoDataSource();
@@ -80,6 +84,10 @@ public static class DataSourceFactory
 
     public static ILecturaTelemetriaDataSource CrearLecturasTelemetria() =>
         _lecturasTelemetria ??= new SqlLecturaTelemetriaDataSource();
+
+    public static MantenimientoService CrearServicioMantenimiento(ISesionActual sesion, BancoService banco) =>
+        new(CrearMantenimientos(), CrearActivosFlota(), CrearReglasMantenimiento(), CrearEmpleados(),
+            banco, CrearRemesas(), sesion);
 
     public static IMantenimientoRegistroDataSource CrearMantenimientos() =>
         _mantenimientos ??= new SqlMantenimientoRegistroDataSource();
@@ -110,12 +118,6 @@ public static class DataSourceFactory
 
     public static IStockCombustibleDataSource CrearStockCombustible() =>
         _stockCombustible ??= new SqlStockCombustibleDataSource();
-
-    public static ILubricanteDataSource CrearLubricantes() =>
-        _lubricantes ??= new SqlLubricanteDataSource();
-
-    public static IMarcaLubricanteDataSource CrearMarcasLubricante() =>
-        _marcasLubricante ??= new SqlMarcaLubricanteDataSource();
 
     public static IValeCombustibleDataSource CrearValesCombustible() =>
         _valesCombustible ??= new SqlValeCombustibleDataSource();

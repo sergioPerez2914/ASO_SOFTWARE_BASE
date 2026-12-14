@@ -8,4 +8,10 @@ public partial class CompararProveedoresEditorView : UserControl
     {
         InitializeComponent();
     }
+
+    private void RefrescarTotal(object sender, DataGridCellEditEndingEventArgs e)
+    {
+        if (DataContext is ViewModels.CompararProveedoresEditorViewModel editor)
+            Dispatcher.InvokeAsync(editor.RefrescarTotal);
+    }
 }

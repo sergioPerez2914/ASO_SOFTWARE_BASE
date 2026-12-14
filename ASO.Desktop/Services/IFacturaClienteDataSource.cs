@@ -9,4 +9,5 @@ namespace ASO.Desktop.Services;
 public interface IFacturaClienteDataSource : ICrudDataSource<FacturaCliente, int>
 {
     FacturaCliente Emitir(FacturaCliente factura);
+    FacturaCliente Anular(FacturaCliente factura);
 }

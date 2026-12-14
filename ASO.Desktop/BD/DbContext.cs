@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -15,11 +15,15 @@ public class AsoDbContext : DbContext
 {
     public DbSet<Empleado> Empleados { get; set; }
     public DbSet<InventoryItem> Inventarios { get; set; }
+    public DbSet<EntradaAlmacen> EntradasAlmacen { get; set; }
+    public DbSet<FotoArticuloAlmacen> FotosArticulosAlmacen { get; set; }
 
     // Fase 1 (catálogos simples)
     public DbSet<Proveedor> Proveedores { get; set; }
     public DbSet<ConceptoNomina> ConceptosNomina { get; set; }
     public DbSet<StockCombustible> StockCombustible { get; set; }
+    public DbSet<TrasladoCombustible> TrasladosCombustible { get; set; }
+    public DbSet<AjusteCombustible> AjustesCombustible { get; set; }
 
     // Fase 2 (catálogos con relaciones livianas)
     public DbSet<PersonalCampo> PersonalCampo { get; set; }
@@ -44,6 +48,8 @@ public class AsoDbContext : DbContext
     public DbSet<Finca> Fincas { get; set; }
     public DbSet<Liquidacion> Liquidaciones { get; set; }
     public DbSet<FacturaCliente> FacturasCliente { get; set; }
+    public DbSet<TasaBcv> TasasBcv { get; set; }
+    public DbSet<TasaBcvDia> TasasBcvPorDia { get; set; }
 
     // Fase 5 (evento derivado/adaptador)
     public DbSet<EventoOperacion> EventosOperacion { get; set; }
@@ -57,10 +63,8 @@ public class AsoDbContext : DbContext
     public DbSet<RecepcionMercancia> RecepcionesMercancia { get; set; }
 
     // Fase 14 (catálogo de lubricantes)
-    public DbSet<Lubricante> Lubricantes { get; set; }
 
     // Fase 15 (marca de lubricante)
-    public DbSet<MarcaLubricante> MarcasLubricante { get; set; }
 
     // Fase 15 (libro de banco)
     public DbSet<CuentaBancaria> CuentasBancarias { get; set; }
@@ -74,6 +78,8 @@ public class AsoDbContext : DbContext
 
     // Fase 22 (catálogo de zafras — todavía sin el filtro por IDeZafra, ver Services/ZafraActiva.cs)
     public DbSet<Zafra> Zafras { get; set; }
+    public DbSet<RegistroAuditoria> RegistrosAuditoria { get; set; }
+    public DbSet<RegistroRespaldo> RegistrosRespaldo { get; set; }
 
     /// <summary>
     /// Organización sobre la que trabaja ESTE contexto. Se toma del ámbito al construirlo y no
@@ -85,8 +91,12 @@ public class AsoDbContext : DbContext
     /// viaja como parámetro de la consulta.
     /// </summary>
     private readonly int? _organizacionId;
+    internal int? OrganizacionDelContexto => _organizacionId;
+    internal Usuario? Actor { get; } = SesionActual.Instancia.UsuarioActual;
 
     public AsoDbContext() => _organizacionId = Ambito.OrganizacionId;
+
+    internal AsoDbContext(int organizacionId) => _organizacionId = organizacionId;
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -96,6 +106,7 @@ public class AsoDbContext : DbContext
             // no en el código. Cada máquina configura la suya sin tocar el repo.
             optionsBuilder.UseSqlServer(AppConfig.ConnectionString);
         }
+        optionsBuilder.AddInterceptors(ConexionAuditoria.Instancia);
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -109,6 +120,8 @@ public class AsoDbContext : DbContext
             entity.Property(e => e.Nombre).IsRequired().HasMaxLength(150);
             entity.Property(e => e.Cedula).IsRequired().HasMaxLength(20);
             entity.Property(e => e.Cargo).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.SueldoMensualUsd).HasPrecision(18, 2);
+            entity.Property(e => e.TarifaToneladaUsd).HasPrecision(18, 6);
 
             // Ignoramos esta propiedad en SQL porque es calculada solo para la UI de WPF
             entity.Ignore(e => e.EstadoTexto);
@@ -116,14 +129,18 @@ public class AsoDbContext : DbContext
 
         modelBuilder.Entity<InventoryItem>(entity =>
         {
-            entity.ToTable("Inventarios");
+            entity.ToTable("Inventarios", tabla => tabla.HasCheckConstraint("CK_Inventarios_Categoria",
+                "[Categoria] COLLATE Latin1_General_100_BIN2 IN (N'Repuestos', N'Variado') " +
+                "AND DATALENGTH([Categoria]) = DATALENGTH(RTRIM([Categoria]))"));
 
             // Definimos el Código como Clave Primaria (Varchar)
             entity.HasKey(i => i.Codigo);
             entity.Property(i => i.Codigo).HasMaxLength(30);
 
             entity.Property(i => i.Nombre).IsRequired().HasMaxLength(150);
-            entity.Property(i => i.Categoria).IsRequired().HasMaxLength(100);
+            entity.Property(i => i.Descripcion).HasMaxLength(500);
+            entity.Property(i => i.Notas).HasMaxLength(500);
+            entity.Property(i => i.Categoria).HasConversion<string>().IsRequired().HasMaxLength(100);
             entity.Property(i => i.Unidad).IsRequired().HasMaxLength(20);
             entity.Property(i => i.Ubicacion).IsRequired().HasMaxLength(50);
             // TODO socio BD: StockActual/StockMinimo pasaron de int a decimal para admitir
@@ -134,6 +151,8 @@ public class AsoDbContext : DbContext
 
             // Especificamos precisión decimal para dinero (18 enteros, 2 decimales)
             entity.Property(i => i.CostoUnitario).HasColumnType("decimal(18,2)").IsRequired();
+            entity.Ignore(i => i.FotoPendiente);
+            entity.Ignore(i => i.CambioFoto);
 
             // Ignoramos miembros calculados en C# para que no busquen columnas físicas en SQL
             entity.Ignore(i => i.Id);          // alias de Codigo para el CRUD genérico (IEntidad<string>)
@@ -157,6 +176,32 @@ public class AsoDbContext : DbContext
             entity.Ignore(p => p.Etiqueta);
         });
 
+        modelBuilder.Entity<EntradaAlmacen>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.ArticuloCodigo).HasMaxLength(30);
+            entity.Property(e => e.ArticuloNombre).HasMaxLength(150);
+            entity.Property(e => e.Categoria).HasMaxLength(100);
+            entity.Property(e => e.Unidad).HasMaxLength(20);
+            entity.Property(e => e.Motivo).HasMaxLength(500);
+            entity.Property(e => e.RegistradoPor).HasMaxLength(150);
+            entity.Property(e => e.FechaUtc).HasDefaultValueSql("SYSUTCDATETIME()");
+            entity.Property(e => e.Cantidad).HasPrecision(18, 2);
+            entity.Property(e => e.ExistenciaAnterior).HasPrecision(18, 2);
+            entity.Property(e => e.ExistenciaResultante).HasPrecision(18, 2);
+            entity.Property(e => e.CostoUnitario).HasPrecision(18, 2);
+            entity.HasIndex(e => new { e.OrganizacionId, e.ArticuloCodigo, e.FechaUtc, e.Id });
+            entity.HasIndex(e => new { e.OrganizacionId, e.RecepcionId });
+            entity.HasIndex(e => new { e.OrganizacionId, e.Origen, e.Id });
+        });
+
+        modelBuilder.Entity<FotoArticuloAlmacen>(entity =>
+        {
+            entity.HasKey(f => new { f.OrganizacionId, f.ArticuloCodigo });
+            entity.Property(f => f.ArticuloCodigo).HasMaxLength(30);
+            entity.HasOne<InventoryItem>().WithMany().HasForeignKey(f => f.ArticuloCodigo);
+        });
+
         modelBuilder.Entity<ConceptoNomina>(entity =>
         {
             entity.HasKey(c => c.Id);
@@ -170,6 +215,9 @@ public class AsoDbContext : DbContext
         {
             entity.HasKey(t => t.Id);
             entity.Property(t => t.Nombre).IsRequired().HasMaxLength(150);
+            entity.HasIndex(t => new { t.OrganizacionId, t.Producto, t.Clase })
+                .IsUnique().HasFilter("[Clase] >= 2 AND [Producto] IS NOT NULL");
+            entity.HasIndex(t => new { t.OrganizacionId, t.Nombre }).IsUnique().HasFilter("[Clase] = 1");
             entity.Property(t => t.CapacidadL).HasColumnType("decimal(18,2)").IsRequired();
             entity.Property(t => t.ExistenciaL).HasColumnType("decimal(18,2)").IsRequired();
 
@@ -177,6 +225,35 @@ public class AsoDbContext : DbContext
             entity.Ignore(t => t.ExistenciaTexto);
             entity.Ignore(t => t.PorcentajeTexto);
             entity.Ignore(t => t.TieneCapacidadFija);
+        });
+
+        modelBuilder.Entity<AjusteCombustible>(entity =>
+        {
+            entity.HasKey(a => a.Id);
+            entity.HasIndex(a => new { a.OrganizacionId, a.FechaUtc });
+            entity.Property(a => a.StockNombre).HasMaxLength(150);
+            entity.Property(a => a.Litros).HasPrecision(18, 2);
+            entity.Property(a => a.ExistenciaAnterior).HasPrecision(18, 2);
+            entity.Property(a => a.ExistenciaResultante).HasPrecision(18, 2);
+            entity.Property(a => a.UsuarioNombre).HasMaxLength(150);
+            entity.Property(a => a.AnuladoPorNombre).HasMaxLength(150);
+            entity.Property(a => a.Motivo).HasMaxLength(500);
+            entity.Property(a => a.MotivoAnulacion).HasMaxLength(500);
+            entity.HasOne<StockCombustible>().WithMany().HasForeignKey(a => a.StockId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<TrasladoCombustible>(entity =>
+        {
+            entity.HasKey(t => t.Id);
+            entity.Property(t => t.Id).ValueGeneratedNever();
+            entity.Property(t => t.OrigenNombre).HasMaxLength(150);
+            entity.Property(t => t.DestinoNombre).HasMaxLength(150);
+            entity.Property(t => t.UsuarioNombre).HasMaxLength(150);
+            entity.Property(t => t.Motivo).HasMaxLength(500);
+            entity.Property(t => t.Litros).HasPrecision(18, 2);
+            entity.HasIndex(t => new { t.OrganizacionId, t.FechaUtc });
+            entity.HasOne<StockCombustible>().WithMany().HasForeignKey(t => t.OrigenId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<StockCombustible>().WithMany().HasForeignKey(t => t.DestinoId).OnDelete(DeleteBehavior.NoAction);
         });
 
         // --- Fase 2 (catálogos con relaciones livianas) ---
@@ -276,6 +353,9 @@ public class AsoDbContext : DbContext
             entity.Property(r => r.LoteNombre).HasMaxLength(100);
             entity.Property(r => r.TablonNombre).HasMaxLength(100);
             entity.Property(r => r.OperadorNombre).HasMaxLength(150);
+            entity.Property(r => r.OperadorAlzadoraNombre).HasMaxLength(150);
+            entity.Property(r => r.SupervisorNombre).HasMaxLength(150);
+            entity.Property(r => r.NucleoTransporteNombre).HasMaxLength(200);
             entity.Property(r => r.OperadorNucleoCodigo).HasMaxLength(30);
             entity.Property(r => r.TractoristaNombre).HasMaxLength(150);
             entity.Property(r => r.TractoristaNucleoCodigo).HasMaxLength(30);
@@ -384,6 +464,7 @@ public class AsoDbContext : DbContext
 
         modelBuilder.Entity<SalidaInventario>(entity =>
         {
+            entity.Property(s => s.CategoriaArticulo).HasMaxLength(100);
             entity.HasKey(s => s.Id);
             entity.Property(s => s.ArticuloCodigo).HasMaxLength(30);
             entity.Property(s => s.ArticuloNombre).HasMaxLength(150);
@@ -404,6 +485,7 @@ public class AsoDbContext : DbContext
 
         modelBuilder.Entity<MantenimientoRegistro>(entity =>
         {
+            entity.Property(x => x.TasaBcvReferencia).HasPrecision(18, 4);
             entity.HasKey(m => m.Id);
             entity.Property(m => m.ActivoCodigo).HasMaxLength(30);
             entity.Property(m => m.ActivoEtiqueta).HasMaxLength(150);
@@ -425,6 +507,9 @@ public class AsoDbContext : DbContext
         {
             entity.HasKey(v => v.Id);
             entity.Property(v => v.StockCombustibleNombre).HasMaxLength(150);
+            entity.Property(v => v.EstacionServicio).HasMaxLength(150);
+            entity.Property(v => v.ComprobanteCompra).HasMaxLength(150);
+            entity.Property(v => v.PrecioLitroUsd).HasPrecision(18, 4);
             entity.Property(v => v.ActivoCodigo).HasMaxLength(30);
             entity.Property(v => v.ActivoEtiqueta).HasMaxLength(150);
             entity.Property(v => v.ResponsableNombre).HasMaxLength(150);
@@ -445,6 +530,7 @@ public class AsoDbContext : DbContext
 
         modelBuilder.Entity<RecargaCombustible>(entity =>
         {
+            entity.Property(x => x.TasaBcvReferencia).HasPrecision(18, 4);
             entity.HasKey(r => r.Id);
             entity.Property(r => r.StockCombustibleNombre).HasMaxLength(150);
             entity.Property(r => r.ProveedorNombre).HasMaxLength(150);
@@ -459,6 +545,9 @@ public class AsoDbContext : DbContext
 
         modelBuilder.Entity<FacturaProveedor>(entity =>
         {
+            entity.Property(x => x.TasaBcvReferencia).HasPrecision(18, 4);
+            entity.HasIndex(x => x.MantenimientoRegistroId).IsUnique();
+            entity.HasIndex(x => x.RecargaCombustibleId).IsUnique();
             entity.HasKey(f => f.Id);
             entity.Property(f => f.NumeroDocumento).HasMaxLength(50);
             entity.Property(f => f.ProveedorNombre).HasMaxLength(150);
@@ -525,6 +614,7 @@ public class AsoDbContext : DbContext
 
         modelBuilder.Entity<Liquidacion>(entity =>
         {
+            entity.Property(x => x.TasaBcvReferencia).HasPrecision(18, 4);
             entity.HasKey(l => l.Id);
             entity.Property(l => l.SujetoCodigo).HasMaxLength(30);
             entity.Property(l => l.SujetoNombre).HasMaxLength(150);
@@ -558,7 +648,8 @@ public class AsoDbContext : DbContext
                 linea.Property(x => x.Concepto).HasMaxLength(150);
                 linea.Property(x => x.UnidadTexto).HasMaxLength(20);
                 linea.Property(x => x.Cantidad).HasColumnType("decimal(19,3)");
-                linea.Property(x => x.TarifaMonto).HasColumnType("decimal(18,2)");
+                linea.Property(x => x.TarifaMonto).HasColumnType("decimal(22,6)");
+                linea.Property(x => x.Kilometros).HasColumnType("decimal(18,2)");
                 linea.Property(x => x.Monto).HasColumnType("decimal(18,2)");
 
                 linea.Ignore(x => x.OrigenTexto);
@@ -568,11 +659,34 @@ public class AsoDbContext : DbContext
             });
         });
 
+        modelBuilder.Entity<TasaBcvDia>(entity =>
+        {
+            entity.HasKey(t => t.Id);
+            entity.HasIndex(t => new { t.OrganizacionId, t.Fecha }).IsUnique();
+            entity.Property(t => t.Valor).HasPrecision(18, 4);
+            entity.Property(t => t.Respaldo).HasMaxLength(500);
+            entity.Ignore(t => t.Texto);
+        });
+
+        modelBuilder.Entity<TasaBcv>(entity =>
+        {
+            entity.HasKey(t => t.Id);
+            entity.Property(t => t.Valor).HasPrecision(18, 4);
+            entity.HasIndex(t => new { t.OrganizacionId, t.Fecha }).IsUnique();
+            entity.Ignore(t => t.Texto);
+        });
+
         modelBuilder.Entity<FacturaCliente>(entity =>
         {
             entity.HasKey(f => f.Id);
             entity.Property(f => f.ClienteNombre).HasMaxLength(150);
             entity.Property(f => f.MotivoAnulacion).HasMaxLength(500);
+            entity.Property(f => f.EmisorRazonSocial).HasMaxLength(200);
+            entity.Property(f => f.EmisorRif).HasMaxLength(15);
+            entity.Property(f => f.EmisorDireccionFiscal).HasMaxLength(300);
+            entity.Property(f => f.EmisorTelefono).HasMaxLength(40);
+            entity.Property(f => f.EmisorCodigoCam).HasMaxLength(30);
+            entity.Property(f => f.TasaBcvEmision).HasPrecision(18, 4);
 
             entity.Ignore(f => f.NumeroTexto);
             entity.Ignore(f => f.Total);
@@ -625,9 +739,20 @@ public class AsoDbContext : DbContext
 
         // ---- Fase 6: organización (núcleo) y seguridad ----
 
+        modelBuilder.Entity<RemolqueRemesa>(entity =>
+        {
+            entity.ToTable("RemolquesRemesa");
+            entity.HasKey(r => new { r.RemesaId, r.Posicion });
+            entity.HasIndex(r => new { r.RemesaId, r.ActivoId }).IsUnique().HasFilter("[ActivoId] IS NOT NULL");
+            entity.HasIndex(r => new { r.OrganizacionId, r.ActivoId });
+            entity.Property(r => r.Placa).HasMaxLength(20);
+            entity.HasOne<Remesa>().WithMany(r => r.Remolques).HasForeignKey(r => r.RemesaId);
+            entity.HasOne<ActivoFlota>().WithMany().HasForeignKey(r => r.ActivoId).OnDelete(DeleteBehavior.NoAction);
+        });
+
         modelBuilder.Entity<BoletoPesaje>(entity =>
         {
-            entity.HasKey(b => new { b.RemesaId, b.Unidad });
+            entity.HasKey(b => new { b.RemesaId, b.Unidad, b.Posicion });
             entity.Property(b => b.NumeroEntrada).HasMaxLength(30);
             entity.Property(b => b.Placa).HasMaxLength(20);
             entity.Property(b => b.Vehiculo).HasMaxLength(200);
@@ -644,8 +769,8 @@ public class AsoDbContext : DbContext
 
         modelBuilder.Entity<FotoBoletoPesaje>(entity =>
         {
-            entity.HasKey(f => new { f.RemesaId, f.Unidad });
-            entity.HasOne<BoletoPesaje>().WithMany().HasForeignKey(f => new { f.RemesaId, f.Unidad });
+            entity.HasKey(f => new { f.RemesaId, f.Unidad, f.Posicion });
+            entity.HasOne<BoletoPesaje>().WithMany().HasForeignKey(f => new { f.RemesaId, f.Unidad, f.Posicion });
         });
 
         modelBuilder.Entity<NucleoColaborador>(entity =>
@@ -663,6 +788,10 @@ public class AsoDbContext : DbContext
             entity.Property(o => o.Codigo).IsRequired().HasMaxLength(20);
             entity.Property(o => o.CodigoCam).IsRequired().HasMaxLength(30);
             entity.Property(o => o.Nombre).IsRequired().HasMaxLength(150);
+            entity.Property(o => o.RazonSocial).HasMaxLength(200);
+            entity.Property(o => o.Rif).HasMaxLength(15);
+            entity.Property(o => o.DireccionFiscal).HasMaxLength(300);
+            entity.Property(o => o.Telefono).HasMaxLength(40);
             entity.HasIndex(o => o.Codigo).IsUnique();
 
             entity.Ignore(o => o.Etiqueta);
@@ -748,6 +877,7 @@ public class AsoDbContext : DbContext
 
         modelBuilder.Entity<CotizacionProveedor>(entity =>
         {
+            entity.Property(x => x.TasaBcvReferencia).HasPrecision(18, 4);
             entity.HasKey(c => c.Id);
             entity.Property(c => c.ProveedorNombre).HasMaxLength(150);
             entity.Property(c => c.Notas).HasMaxLength(500);
@@ -790,6 +920,7 @@ public class AsoDbContext : DbContext
 
         modelBuilder.Entity<OrdenCompra>(entity =>
         {
+            entity.Property(x => x.TasaBcvReferencia).HasPrecision(18, 4);
             entity.HasKey(o => o.Id);
             entity.Property(o => o.ProveedorNombre).HasMaxLength(150);
             entity.Property(o => o.Notas).HasMaxLength(500);
@@ -839,6 +970,7 @@ public class AsoDbContext : DbContext
         // ---- Fase 12: recepción de mercancía ----
         modelBuilder.Entity<RecepcionMercancia>(entity =>
         {
+            entity.Property(x => x.TasaBcvReferencia).HasPrecision(18, 4);
             entity.HasKey(r => r.Id);
             entity.Property(r => r.ProveedorNombre).HasMaxLength(150);
             entity.Property(r => r.RecibidoPor).HasMaxLength(150);
@@ -866,8 +998,18 @@ public class AsoDbContext : DbContext
                 linea.Property(x => x.LubricanteNombre).HasMaxLength(150);
                 linea.Property(x => x.MarcaLubricanteNombre).HasMaxLength(100);
                 linea.Property(x => x.ClaseLubricante).HasMaxLength(20);
-                linea.Property(x => x.Presentacion).HasMaxLength(20);
+                linea.Property(x => x.Presentacion).HasMaxLength(40);
                 linea.Property(x => x.PrecioUnitario).HasColumnType("decimal(18,2)");
+
+                linea.OwnsMany(x => x.DestinosCombustible, destino =>
+                {
+                    destino.ToTable("DestinosRecepcionCombustible");
+                    destino.WithOwner().HasForeignKey("RecepcionMercanciaLineaId");
+                    destino.HasKey("RecepcionMercanciaLineaId", nameof(DestinoRecepcionCombustible.StockId));
+                    destino.Property(x => x.Nombre).HasMaxLength(150);
+                    destino.Property(x => x.Litros).HasPrecision(18, 2);
+                    destino.HasOne<StockCombustible>().WithMany().HasForeignKey(x => x.StockId).OnDelete(DeleteBehavior.NoAction);
+                });
 
                 linea.Ignore(x => x.EsCombustible);
                 linea.Ignore(x => x.EsDiesel);
@@ -879,47 +1021,6 @@ public class AsoDbContext : DbContext
                 linea.Ignore(x => x.CantidadRecibidaTexto);
                 linea.Ignore(x => x.DiferenciaTexto);
             });
-        });
-
-        // ---- Fase 14: catálogo de lubricantes ----
-        modelBuilder.Entity<Lubricante>(entity =>
-        {
-            entity.HasKey(l => l.Id);
-            entity.Property(l => l.MarcaLubricanteNombre).IsRequired().HasMaxLength(100);
-            entity.Property(l => l.Tipo).IsRequired().HasMaxLength(20);
-            entity.Property(l => l.GradoViscosidad).IsRequired().HasMaxLength(20);
-            entity.Property(l => l.ExistenciaL).HasColumnType("decimal(18,2)").IsRequired();
-            entity.Property(l => l.CostoUnitario).HasColumnType("decimal(18,2)").IsRequired();
-
-            entity.Ignore(l => l.Etiqueta);
-            entity.Ignore(l => l.ExistenciaTexto);
-            entity.Ignore(l => l.ValorTotal);
-            entity.Ignore(l => l.ValorTotalTexto);
-            entity.Ignore(l => l.CostoUnitarioTexto);
-        });
-
-        // ---- Fase 15: marca de lubricante ----
-        //
-        // Sin IDeOrganizacion a propósito (ver el comentario de la clase): es catálogo de
-        // referencia universal, no dato de negocio del núcleo, y eso permite sembrarlo aquí
-        // con HasData sin necesitar una organización activa en tiempo de diseño.
-        modelBuilder.Entity<MarcaLubricante>(entity =>
-        {
-            entity.HasKey(m => m.Id);
-            entity.Property(m => m.Nombre).IsRequired().HasMaxLength(100);
-
-            entity.HasData(
-                new MarcaLubricante { Id = 1, Nombre = "PDV (PDVSA Vassa)", Activo = true },
-                new MarcaLubricante { Id = 2, Nombre = "Global Oil", Activo = true },
-                new MarcaLubricante { Id = 3, Nombre = "Mobil", Activo = true },
-                new MarcaLubricante { Id = 4, Nombre = "Castrol", Activo = true },
-                new MarcaLubricante { Id = 5, Nombre = "Chevron", Activo = true },
-                new MarcaLubricante { Id = 6, Nombre = "Shell", Activo = true },
-                new MarcaLubricante { Id = 7, Nombre = "Total", Activo = true },
-                new MarcaLubricante { Id = 8, Nombre = "Terpel", Activo = true },
-                new MarcaLubricante { Id = 9, Nombre = "Lukoil", Activo = true },
-                new MarcaLubricante { Id = 10, Nombre = "Mannol", Activo = true },
-                new MarcaLubricante { Id = 11, Nombre = "Valvoline", Activo = true });
         });
 
         // --- Fase 15 (libro de banco) ---
@@ -951,6 +1052,12 @@ public class AsoDbContext : DbContext
 
         modelBuilder.Entity<MovimientoBanco>(entity =>
         {
+            entity.Property(m => m.ImporteDocumento).HasPrecision(18, 2);
+            entity.Property(m => m.ImporteEsperado).HasPrecision(18, 2);
+            entity.Property(m => m.TasaBcvAplicada).HasPrecision(18, 4);
+            entity.Property(m => m.Comprobante).HasMaxLength(500);
+            entity.Property(m => m.RespaldoMonedaDocumento).HasMaxLength(500);
+            entity.Property(m => m.MotivoDiferencia).HasMaxLength(500);
             entity.HasKey(m => m.Id);
             entity.Property(m => m.CuentaNombre).HasMaxLength(120);
             entity.Property(m => m.Concepto).IsRequired().HasMaxLength(300);
@@ -965,6 +1072,8 @@ public class AsoDbContext : DbContext
             // La consulta del anti-doble-asiento: antes de escribir un cobro o un pago se
             // comprueba que ese documento no tenga ya el suyo.
             entity.HasIndex(m => new { m.Origen, m.OrigenId });
+            entity.HasIndex(m => new { m.OrganizacionId, m.OrigenId }, "IX_MovimientosBanco_ValeCompraCombustible")
+                .IsUnique().HasFilter($"[Origen] = {(int)OrigenMovimiento.ValeCompraCombustible} AND [OrigenId] IS NOT NULL");
 
             entity.Ignore(m => m.Efecto);
             entity.Ignore(m => m.EsDerivado);
@@ -981,6 +1090,31 @@ public class AsoDbContext : DbContext
             entity.Ignore(m => m.DocumentoTexto);
             entity.Ignore(m => m.ConciliacionTexto);
         });
+
+        modelBuilder.Entity<RegistroAuditoria>(entity =>
+        {
+            entity.Property(r => r.FechaUtc).HasDefaultValueSql("SYSUTCDATETIME()");
+            entity.Property(r => r.UsuarioNombre).HasMaxLength(150);
+            entity.Property(r => r.Accion).HasMaxLength(16);
+            entity.Property(r => r.Entidad).HasMaxLength(128);
+            entity.Property(r => r.Registro).HasMaxLength(450);
+            entity.HasIndex(r => new { r.OrganizacionId, r.FechaUtc, r.Id });
+        });
+        modelBuilder.Entity<RegistroRespaldo>(entity =>
+        {
+            entity.Property(r => r.UsuarioNombre).HasMaxLength(150);
+            entity.Property(r => r.Equipo).HasMaxLength(128);
+            entity.Property(r => r.Archivo).HasMaxLength(1024);
+            entity.Property(r => r.Error).HasMaxLength(500);
+            entity.HasIndex(r => new { r.FechaUtc, r.Id });
+        });
+
+        // SQL Server requiere una escritura sin OUTPUT directo en tablas con triggers.
+        foreach (var entidad in modelBuilder.Model.GetEntityTypes())
+        {
+            if (entidad.GetTableName() is { } tabla && TablasBitacora.Incluye(tabla))
+                entidad.UseSqlOutputClause(false);
+        }
 
         AplicarFiltroDeOrganizacion(modelBuilder);
     }

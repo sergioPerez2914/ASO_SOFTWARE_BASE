@@ -12,6 +12,7 @@
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
     <!-- Marca. El monograma no es adorno: es lo unico de la pantalla que se reconoce de un
@@ -215,5 +216,8 @@
         </Grid>
       </Button>
     </Border>
+    <TextBlock x:Name="TasaBcvLabel" Grid.Row="3" Margin="16,4,16,12"
+               Text="Consultando tasa BCV…" TextWrapping="Wrap"
+               FontSize="{StaticResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" />
   </Grid>
 </UserControl>

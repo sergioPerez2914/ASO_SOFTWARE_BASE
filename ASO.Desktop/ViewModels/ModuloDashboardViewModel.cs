@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -192,7 +192,7 @@ public sealed class ModuloDashboardViewModel : ViewModelBase, IRecargable
 
         var bajos = articulos.Count(a => a.Estado == StockStatus.Bajo);
         var agotados = articulos.Count(a => a.Estado == StockStatus.Agotado);
-        var valor = articulos.Sum(a => a.ValorTotal);
+        var valor = Dinero.Totales(articulos, a => a.ValorTotal, a => a.MonedaCosto);
 
         return
         [
@@ -200,42 +200,30 @@ public sealed class ModuloDashboardViewModel : ViewModelBase, IRecargable
             new Indicador("Bajo mínimo", bajos.ToString(), "por reponer", SegunCuenta(bajos, 5)),
             // Agotado es peor que bajo mínimo: uno solo ya para un taller.
             new Indicador("Agotados", agotados.ToString(), "sin existencia", SegunCuenta(agotados, 1)),
-            new Indicador("Valor de inventario", $"US$ {valor:N2}", "existencia valorada, en dólares")
+            new Indicador("Valor de inventario", valor, "existencia valorada por moneda")
         ];
     }
 
     private static IReadOnlyList<Indicador> CalcularNomina()
     {
-        // Los empleados activos salen de los dos padrones: administración/taller y campo.
-        var administrativos = DataSourceFactory.CrearEmpleados().GetAll().Count(e => e.Activo);
-        var campo = DataSourceFactory.CrearPersonalCampo().GetAll().Count(p => p.Activo);
+        var empleados = DataSourceFactory.CrearEmpleados().GetAll().Where(e => e.Activo).ToList();
+        var regulares = empleados.Count(e => e.TipoNomina == TipoNomina.Regular);
+        var temporales = empleados.Count - regulares;
 
         var liquidaciones = DataSourceFactory.CrearLiquidaciones().GetAll().ToList();
         var pendientes = liquidaciones.Count(l => l.Estado is EstadoLiquidacion.Borrador or EstadoLiquidacion.Cerrada);
 
-        // SesionActual.Instancia explícito: estos indicadores corren en Task.Run sin sesión
-        // propia, y los servicios de dominio ahora la exigen en el constructor. Ninguna llamada
-        // de aquí abajo dispara una transición (son consultas), así que ese objeto nunca llega
-        // a consultarse — no es el antipatrón del default null, es un singleton visible en el
-        // propio call site.
-        var horarios = new HorarioService(DataSourceFactory.CrearJornadas(),
-                                          DataSourceFactory.CrearEventosOperacion(),
-                                          DataSourceFactory.CrearRemesas(),
-                                          SesionActual.Instancia);
-        var horas = horarios.HorasTotalesEnPeriodo(DateTime.Today.AddDays(-14), DateTime.Today);
-
         var inicioMes = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-        var montoMes = liquidaciones
+        var delMes = liquidaciones
             .Where(l => l.Estado is EstadoLiquidacion.Cerrada or EstadoLiquidacion.Pagada)
-            .Where(l => l.PeriodoHasta >= inicioMes)
-            .Sum(l => l.Neto);
+            .Where(l => l.PeriodoHasta >= inicioMes);
+        var montoMes = Dinero.Totales(delMes, l => l.Neto, l => l.MonedaImporte);
 
         return
         [
-            new Indicador("Empleados activos", (administrativos + campo).ToString(), $"{administrativos} de nómina · {campo} de campo"),
+            new Indicador("Empleados activos", empleados.Count.ToString(), $"{regulares} regulares · {temporales} temporales"),
             new Indicador("Liquidaciones pendientes", pendientes.ToString(), "por cerrar o pagar", SegunCuenta(pendientes, 5)),
-            new Indicador("Horas del período", $"{horas:N1}", "jornadas cerradas, 14 días"),
-            new Indicador("Monto del período", $"{montoMes:N2}", "liquidado en el mes")
+            new Indicador("Monto del período", montoMes, "liquidado en el mes")
         ];
     }
 
@@ -251,16 +239,15 @@ public sealed class ModuloDashboardViewModel : ViewModelBase, IRecargable
             DataSourceFactory.CrearFacturasCliente(),
             DataSourceFactory.CrearRemesas(),
             new TarifaService(DataSourceFactory.CrearTarifas(), sesion),
-            DataSourceFactory.CrearEventosOperacion(),
             banco, sesion, new NucleoColaboradorService(DataSourceFactory.CrearNucleosColaboradores(), sesion));
 
         var pagar = new CuentasPorPagarService(DataSourceFactory.CrearFacturasProveedor(), banco, sesion);
 
         var porCobrar = cobrar.TotalPorCobrar();
-        var porPagar = pagar.TotalPorPagar();
-        var vencido = cobrar.TotalVencido() + pagar.TotalVencido();
-        var saldo = porCobrar - porPagar;
-        var disponible = banco.DisponibleTotal();
+        var porPagar = pagar.DeudaPorMoneda();
+        var venceCobro = cobrar.TotalVencido();
+        var vencePago = pagar.DeudaPorMoneda(soloVencida: true);
+        var disponible = banco.DisponiblePorMoneda();
 
         return
         [
@@ -268,15 +255,11 @@ public sealed class ModuloDashboardViewModel : ViewModelBase, IRecargable
             // parecen y significan cosas muy distintas. Disponible es dinero que se puede gastar
             // hoy; el saldo neto es la diferencia entre dos deudas, y hasta que existió el libro
             // de banco era lo único que había, con el riesgo de leerlo como si fuera caja.
-            new Indicador("Disponible", $"{disponible:N2}", "en las cuentas del centro",
-                disponible <= 0 ? EstadoIndicador.Atencion : EstadoIndicador.Normal),
-            new Indicador("Por cobrar", $"{porCobrar:N2}", "facturado al ingenio"),
-            new Indicador("Por pagar", $"{porPagar:N2}", "deuda con proveedores"),
-            // Cualquier cifra vencida es dinero fuera de plazo, en un sentido o en el otro.
-            new Indicador("Vencido", $"{vencido:N2}", "cobros y pagos fuera de plazo",
-                vencido > 0 ? EstadoIndicador.Critico : EstadoIndicador.Normal),
-            new Indicador("Saldo neto", $"{saldo:N2}", "por cobrar menos por pagar",
-                saldo < 0 ? EstadoIndicador.Atencion : EstadoIndicador.Normal)
+            new Indicador("Disponible", disponible, "en las cuentas del centro"),
+            new Indicador("Por cobrar", $"{porCobrar:N2} USD", "facturado al ingenio"),
+            new Indicador("Por pagar", porPagar, "deuda con proveedores"),
+            new Indicador("Cobros vencidos", $"{venceCobro:N2} USD", "facturas al ingenio"),
+            new Indicador("Pagos vencidos", vencePago, "facturas de proveedores")
         ];
     }
 
@@ -284,13 +267,9 @@ public sealed class ModuloDashboardViewModel : ViewModelBase, IRecargable
     {
         var activos = DataSourceFactory.CrearActivosFlota().GetAll().ToList();
         // Mismo criterio que en CalcularNomina: SesionActual.Instancia explícito, solo consultas.
-        var servicio = new MantenimientoService(
-            DataSourceFactory.CrearMantenimientos(),
-            DataSourceFactory.CrearActivosFlota(),
-            DataSourceFactory.CrearReglasMantenimiento(),
-            DataSourceFactory.CrearEventosOperacion(),
-            DataSourceFactory.CrearRemesas(),
-            SesionActual.Instancia);
+        var sesion = SesionActual.Instancia;
+        var banco = new BancoService(DataSourceFactory.CrearMovimientosBanco(), DataSourceFactory.CrearCuentasBancarias(), sesion);
+        var servicio = DataSourceFactory.CrearServicioMantenimiento(sesion, banco);
 
         var operativos = activos.Count(a => a.Estado == EstadoActivo.Operativo);
         var enTaller = activos.Count(a => a.Estado == EstadoActivo.EnTaller);

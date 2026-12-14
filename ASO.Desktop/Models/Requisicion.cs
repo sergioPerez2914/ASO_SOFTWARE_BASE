@@ -87,7 +87,7 @@ public class RequisicionLinea
     /// <see cref="TipoCombustibleSolicitado"/> es <see cref="TipoCombustible.Lubricante"/>.</summary>
     public string? TipoLubricante { get; set; }
 
-    /// <summary>Mineral/Sintético/Semi-sintético (ver <see cref="Lubricante.Tipos"/>). Solo aplica
+    /// <summary>Mineral/Sintético/Semi-sintético (ver el catálogo anterior). Solo aplica
     /// cuando <see cref="TipoCombustibleSolicitado"/> es <see cref="TipoCombustible.Lubricante"/>;
     /// viaja a <c>OrdenCompraLinea.ClaseLubricante</c> al armar la orden, para no volver a
     /// pedirlo.</summary>
@@ -105,7 +105,7 @@ public class RequisicionLinea
     public decimal Cantidad { get; set; }
     public string UnidadTexto { get; set; } = string.Empty;       // "L" o InventoryItem.Unidad
 
-    public string TipoInsumoTexto => TipoInsumo == TipoInsumo.Combustible ? "Combustible" : "Repuesto";
+    public string TipoInsumoTexto => TipoInsumo == TipoInsumo.Combustible ? "Combustible" : "Artículo de almacén";
 
     public string DestinoTexto => TipoInsumo == TipoInsumo.Combustible
         ? (TipoCombustibleSolicitado == TipoCombustible.Lubricante

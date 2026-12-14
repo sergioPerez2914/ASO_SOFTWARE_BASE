@@ -130,6 +130,37 @@ public abstract class SqlAgregadoDataSource<T, TId> : SqlCrudDataSource<T, TId>
         context.SaveChanges();
     }
 
+    protected void ActualizarEnTransaccion(T item, Func<AsoDbContext, int> bloquear)
+    {
+        using var context = new AsoDbContext();
+        using var transaccion = context.Database.BeginTransaction();
+        if (bloquear(context) != 1)
+            throw new InvalidOperationException("El documento cambió de estado. Vuelve a abrirlo.");
+
+        var existente = Incluir(context.Set<T>()).Single(PorId(item.Id));
+        context.RemoveRange(HijosDe(existente));
+        context.SaveChanges();
+        context.Entry(existente).CurrentValues.SetValues(item);
+        CopiarHijos(existente, item);
+        context.SaveChanges();
+        transaccion.Commit();
+        CambiosDeDatos.Publicar();
+    }
+
+    protected void EliminarEnTransaccion(TId id, Func<AsoDbContext, int> bloquear)
+    {
+        using var context = new AsoDbContext();
+        using var transaccion = context.Database.BeginTransaction();
+        if (bloquear(context) != 1)
+            throw new InvalidOperationException("El documento cambió de estado o tiene registros vinculados.");
+
+        var existente = Incluir(context.Set<T>()).Single(PorId(id));
+        context.Remove(existente);
+        context.SaveChanges();
+        transaccion.Commit();
+        CambiosDeDatos.Publicar();
+    }
+
     public override void Delete(TId id)
     {
         using var context = new AsoDbContext();

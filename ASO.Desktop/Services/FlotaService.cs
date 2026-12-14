@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using ASO.Desktop.Models;
@@ -87,7 +87,7 @@ public sealed class FlotaService
                 {
                     Fecha = r.LlegadaCentral.GetValueOrDefault(),
                     Titulo = $"Remesa Nº {r.Id} — {r.FincaNombre}",
-                    Detalle = $"Chuto {r.VehiculoPlaca} · Recorrido estimado {r.KilometrosEstimadosRemolque:N2} km",
+                    Detalle = $"{r.VehiculoTexto} · Recorrido estimado {r.KilometrosEstimadosRemolque:N2} km",
                     Remesa = r
                 })];
         }
@@ -170,6 +170,9 @@ public sealed class FlotaService
 
         if (!activo.TieneInstrumento && (activo.HorometroHoras is not null || activo.OdometroKm is not null))
             throw new InvalidOperationException("El uso del remolque se estima a partir de sus remesas.");
+
+        if (LecturaInstrumento.UltimaRegistrada(activo) is { } lectura && !LecturaInstrumento.EsValida(lectura))
+            throw new InvalidOperationException(LecturaInstrumento.FormatoEsperado);
 
         if (activo.Anio != 0 && (activo.Anio < 1980 || activo.Anio > DateTime.Today.Year + 1))
             throw new InvalidOperationException($"El año debe estar entre 1980 y {DateTime.Today.Year + 1}.");

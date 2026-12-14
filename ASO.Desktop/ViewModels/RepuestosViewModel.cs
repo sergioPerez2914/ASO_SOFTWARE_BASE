@@ -12,7 +12,7 @@ using ASO.Desktop.Services;
 namespace ASO.Desktop.ViewModels;
 
 /// <summary>
-/// Inventario · Repuestos: dos caras de lo mismo en una pantalla conmutable.
+/// Inventario · Almacén: catálogo, salidas e ingresos por ajuste.
 ///
 /// - Existencias: el catálogo de artículos (maestro, CRUD directo).
 /// - Salidas: el documento de movimiento que descuenta esas existencias y le pone precio al
@@ -27,6 +27,7 @@ public sealed class RepuestosViewModel : PantallaCrudViewModel<InventoryItem, st
 {
     public const string VistaExistencias = "Existencias";
     public const string VistaSalidas = "Salidas";
+    public const string VistaAjustes = "Ajustes";
 
     private const string FiltroTodos = "Todos";
 
@@ -56,7 +57,7 @@ public sealed class RepuestosViewModel : PantallaCrudViewModel<InventoryItem, st
         _sesionActual = sesion;
         _fuenteSalidas = DataSourceFactory.CrearSalidasInventario();
 
-        _servicio = new InventarioService(_fuenteSalidas, articulos, DataSourceFactory.CrearMantenimientos(), sesion);
+        _servicio = new InventarioService(_fuenteSalidas, articulos, sesion);
 
         Salidas = new ObservableCollection<SalidaInventario>(
             _fuenteSalidas.GetAll().OrderByDescending(s => s.Fecha));
@@ -79,6 +80,9 @@ public sealed class RepuestosViewModel : PantallaCrudViewModel<InventoryItem, st
 
         RegistrarSalidaCommand = new RelayCommand(RegistrarSalida,
             () => _sesionActual.Puede("Inventario.RegistrarSalida"));
+        RegistrarAjusteCommand = new RelayCommand(RegistrarAjuste,
+            () => _servicio.PuedeRegistrarAjuste && Items.Count > 0);
+        VerArticuloCommand = new RelayCommand(VerArticulo, () => SelectedItem is not null);
 
         EditarSalidaCommand = new RelayCommand(EditarSalida,
             () => SalidaSeleccionada is { } s && _servicio.PuedeEditar(s) && _sesionActual.Puede("Inventario.RegistrarSalida"));
@@ -99,6 +103,8 @@ public sealed class RepuestosViewModel : PantallaCrudViewModel<InventoryItem, st
     public ICommand CambiarFiltroStockCommand { get; }
     public ICommand CambiarFiltroSalidaCommand { get; }
     public ICommand RegistrarSalidaCommand { get; }
+    public ICommand RegistrarAjusteCommand { get; }
+    public ICommand VerArticuloCommand { get; }
     public ICommand EditarSalidaCommand { get; }
     public ICommand ConfirmarSalidaCommand { get; }
     public ICommand AnularSalidaCommand { get; }
@@ -106,6 +112,7 @@ public sealed class RepuestosViewModel : PantallaCrudViewModel<InventoryItem, st
 
     public ObservableCollection<SalidaInventario> Salidas { get; }
     public ICollectionView SalidasView { get; }
+    public ObservableCollection<EntradaAlmacen> Ajustes { get; } = [];
 
     private SalidaInventario? _salidaSeleccionada;
     public SalidaInventario? SalidaSeleccionada
@@ -127,12 +134,22 @@ public sealed class RepuestosViewModel : PantallaCrudViewModel<InventoryItem, st
             // Notifica todas: enumerar aqui un OnPropertyChanged por cada Mostrar… es
             // la lista que se queda corta el dia que se agrega un padron mas.
             if (SetProperty(ref _vistaActual, value))
+            {
+                if (MostrarAjustes)
+                    CargarAjustes();
                 OnTodasLasPropiedadesCambiaron();
+            }
         }
     }
 
     public bool MostrarExistencias => VistaActual == VistaExistencias;
     public bool MostrarSalidas => VistaActual == VistaSalidas;
+    public bool MostrarAjustes => VistaActual == VistaAjustes;
+    public bool EsAjustes
+    {
+        get => MostrarAjustes;
+        set { if (value) VistaActual = VistaAjustes; }
+    }
 
     /// <summary>
     /// Las dos pestañas, enlazadas en DOS VÍAS al <c>IsChecked</c> de su botón, como en
@@ -161,8 +178,8 @@ public sealed class RepuestosViewModel : PantallaCrudViewModel<InventoryItem, st
         {
             var articulos = _articulos.GetAll().ToList();
             var bajos = articulos.Count(a => a.Estado != StockStatus.Ok);
-            var valor = articulos.Sum(a => a.ValorTotal);
-            return $"{articulos.Count} artículos · {bajos} por reponer · valor {valor:N2}";
+            var valor = Dinero.Totales(articulos, a => a.ValorTotal, a => a.MonedaCosto);
+            return $"{articulos.Count} artículos · {bajos} por reponer · valor {valor}";
         }
     }
 
@@ -173,7 +190,8 @@ public sealed class RepuestosViewModel : PantallaCrudViewModel<InventoryItem, st
     protected override bool CoincideBusqueda(InventoryItem item, string texto) =>
         item.Codigo.Contains(texto, StringComparison.OrdinalIgnoreCase)
         || item.Nombre.Contains(texto, StringComparison.OrdinalIgnoreCase)
-        || item.Categoria.Contains(texto, StringComparison.OrdinalIgnoreCase)
+        || item.Descripcion.Contains(texto, StringComparison.OrdinalIgnoreCase)
+        || item.Categoria.ToString().Contains(texto, StringComparison.OrdinalIgnoreCase)
         || item.Ubicacion.Contains(texto, StringComparison.OrdinalIgnoreCase);
 
     protected override bool PasaFiltroExtra(InventoryItem item) => _filtroEstadoStock switch
@@ -185,9 +203,53 @@ public sealed class RepuestosViewModel : PantallaCrudViewModel<InventoryItem, st
     };
 
     protected override InventoryItem CrearNuevo() => new() { Unidad = "und" };
+    protected override bool PuedeEliminar(InventoryItem item) => item.StockActual == 0;
 
     protected override CrudEditorViewModelBase<InventoryItem> CrearEditor(InventoryItem item) =>
-        new InventoryItemEditorViewModel(item, _articulos, esNuevo: string.IsNullOrWhiteSpace(item.Codigo));
+        new InventoryItemEditorViewModel(item, _articulos, _dialogos);
+
+    protected override void Agregar() => OperarCatalogo(base.Agregar, "No se pudo crear el artículo");
+    protected override void Editar() => OperarCatalogo(base.Editar, "No se pudo guardar el artículo");
+    protected override void Eliminar() => OperarCatalogo(base.Eliminar, "No se pudo eliminar el artículo");
+
+    private void OperarCatalogo(Action accion, string titulo)
+    {
+        try { accion(); }
+        catch (InvalidOperationException ex) { _dialogos.Informar(titulo, ex.Message); }
+    }
+
+    private void VerArticulo()
+    {
+        if (SelectedItem is { } articulo)
+            _dialogos.MostrarEditor(new ArticuloAlmacenDetalleViewModel(articulo, _articulos.LeerFoto(articulo.Codigo)));
+    }
+
+    private void RegistrarAjuste()
+    {
+        var articulos = _articulos.GetAll().OrderBy(a => a.Nombre).ToArray();
+        var seleccionado = articulos.FirstOrDefault(a => a.Codigo == SelectedItem?.Codigo);
+        var editor = new IngresoAjusteEditorViewModel(articulos, seleccionado);
+        if (!_dialogos.MostrarEditor(editor))
+            return;
+
+        try
+        {
+            _servicio.RegistrarAjuste(editor.Articulo!.Codigo, editor.Cantidad, editor.Motivo, editor.Costo);
+            VistaActual = VistaAjustes;
+        }
+        catch (InvalidOperationException ex)
+        {
+            _dialogos.Informar("No se pudo registrar el ajuste", ex.Message);
+        }
+    }
+
+    private void CargarAjustes()
+    {
+        var ajustes = _articulos.ObtenerAjustes();
+        Ajustes.Clear();
+        foreach (var ajuste in ajustes)
+            Ajustes.Add(ajuste);
+    }
 
     // --- Salidas de almacén ---
 
@@ -235,9 +297,11 @@ public sealed class RepuestosViewModel : PantallaCrudViewModel<InventoryItem, st
         if (!_dialogos.MostrarEditor(editor))
             return;
 
-        var agregada = _fuenteSalidas.Add(editor.ObtenerResultado());
-        _idSalidaASeleccionar = agregada.Id;
-        VistaActual = VistaSalidas;
+        OperarCatalogo(() =>
+        {
+            _idSalidaASeleccionar = _fuenteSalidas.Add(editor.ObtenerResultado()).Id;
+            VistaActual = VistaSalidas;
+        }, "No se pudo registrar la salida");
     }
 
     private void EditarSalida()
@@ -249,9 +313,12 @@ public sealed class RepuestosViewModel : PantallaCrudViewModel<InventoryItem, st
         if (!_dialogos.MostrarEditor(editor))
             return;
 
-        var actualizada = editor.ObtenerResultado();
-        _fuenteSalidas.Update(actualizada);
-        _idSalidaASeleccionar = actualizada.Id;
+        OperarCatalogo(() =>
+        {
+            var actualizada = editor.ObtenerResultado();
+            _fuenteSalidas.Update(actualizada);
+            _idSalidaASeleccionar = actualizada.Id;
+        }, "No se pudo guardar la salida");
     }
 
     private SalidaInventarioEditorViewModel CrearEditorSalida(SalidaInventario salida) =>
@@ -325,9 +392,12 @@ public sealed class RepuestosViewModel : PantallaCrudViewModel<InventoryItem, st
                 "¿Eliminar la salida en borrador? Esta acción no se puede deshacer."))
             return;
 
-        _fuenteSalidas.Delete(salida.Id);
-        _idSalidaASeleccionar = null;
-        SalidaSeleccionada = null;
+        OperarCatalogo(() =>
+        {
+            _fuenteSalidas.Delete(salida.Id);
+            _idSalidaASeleccionar = null;
+            SalidaSeleccionada = null;
+        }, "No se pudo eliminar la salida");
     }
 
     /// <summary>Id de la salida que debe quedar seleccionada tras la próxima recarga.</summary>
@@ -343,6 +413,8 @@ public sealed class RepuestosViewModel : PantallaCrudViewModel<InventoryItem, st
     public override void Recargar()
     {
         base.Recargar();
+        if (MostrarAjustes)
+            CargarAjustes();
 
         var idBuscado = _idSalidaASeleccionar ?? SalidaSeleccionada?.Id;
         _idSalidaASeleccionar = null;

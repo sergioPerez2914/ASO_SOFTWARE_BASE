@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Input;
@@ -183,7 +183,6 @@ public partial class MainWindow : Window
             ["Inventario.Producto"] = (m, s) => new ProductoViewModel(m, s),
             ["Inventario.Compras"] = (m, s) => new ComprasViewModel(m, s),
             ["Nomina.Empleados"] = (m, s) => new EmpleadosViewModel(m, s),
-            ["Nomina.Horarios"] = (m, s) => new HorariosViewModel(m, s),
             ["Nomina.Liquidaciones"] = (m, s) => new LiquidacionesViewModel(m, s),
             ["Finanzas.Tarifas"] = (m, s) => new TarifasViewModel(m, s),
             ["Finanzas.CuentasPorCobrar"] = (m, s) => new CuentasPorCobrarViewModel(m, s),

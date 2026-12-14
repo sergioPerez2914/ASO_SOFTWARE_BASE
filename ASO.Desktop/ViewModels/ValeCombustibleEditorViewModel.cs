@@ -9,10 +9,6 @@ namespace ASO.Desktop.ViewModels;
 /// <summary>
 /// Alta/edición de un vale de combustible (solo en borrador).
 ///
-/// No hay stock que elegir: la empresa no tiene cisternas, así que el despacho siempre sale del
-/// único stock general "Diesel", que este editor resuelve solo (lo busca o lo crea) — mismo
-/// criterio de "buscar o crear" que <c>ComprasService.ConfirmarRecepcion</c>.
-///
 /// La etiqueta y la ayuda del campo de lectura cambian según el activo elegido: en transporte
 /// se pide odómetro y en máquinas horómetro. Mostrar la última lectura conocida evita el error
 /// más común del despacho, que es teclear una lectura por debajo de la anterior.
@@ -23,9 +19,7 @@ public sealed class ValeCombustibleEditorViewModel : CrudEditorViewModelBase<Val
 
     public ValeCombustibleEditorViewModel(ValeCombustible original,
                                           IStockCombustibleDataSource stockCombustible,
-                                          IActivoFlotaDataSource activos,
-                                          IServicioDialogo dialogos,
-                                          ISesionActual sesion)
+                                          IActivoFlotaDataSource activos)
     {
         _original = original;
 
@@ -36,16 +30,15 @@ public sealed class ValeCombustibleEditorViewModel : CrudEditorViewModelBase<Val
         Lectura = original.Lectura?.ToString("0.##") ?? string.Empty;
         ResponsableNombre = original.ResponsableNombre;
         Notas = original.Notas;
+        EsCompraEnRuta = original.EsCompraEnRuta;
+        EstacionServicio = original.EstacionServicio;
+        ComprobanteCompra = original.ComprobanteCompra;
+        PrecioLitroTexto = original.PrecioLitroUsd?.ToString("0.####") ?? string.Empty;
 
-        Stock = stockCombustible.GetAll()
-            .FirstOrDefault(s => s.Nombre.Equals("Diesel", StringComparison.OrdinalIgnoreCase))
-            ?? stockCombustible.Add(new StockCombustible
-            {
-                Nombre = "Diesel",
-                CapacidadL = 0,
-                ExistenciaL = 0,
-                Activo = true
-            });
+        Origenes = stockCombustible.GetAll().Where(s => s.Activo && s.Producto == ProductoCombustible.Gasoil)
+            .OrderBy(s => s.NombreVisible).ToList();
+        Stock = Origenes.FirstOrDefault(s => s.Id == original.StockCombustibleId)
+            ?? (Origenes.Count == 1 ? Origenes[0] : null);
 
         ActivoSeleccionado = Activos.FirstOrDefault(a => a.Id == original.ActivoId);
     }
@@ -54,9 +47,44 @@ public sealed class ValeCombustibleEditorViewModel : CrudEditorViewModelBase<Val
     public override double AnchoEditor => Ancho.Estandar;
 
     public IReadOnlyList<ActivoFlota> Activos { get; }
+    public IReadOnlyList<OpcionTipoVale> TiposVale { get; } =
+        [new("Despacho interno", false), new("Compra en ruta", true)];
 
-    /// <summary>El único stock de origen posible; no hay nada que seleccionar.</summary>
-    public StockCombustible Stock { get; }
+    private bool _esCompraEnRuta;
+    public bool EsCompraEnRuta
+    {
+        get => _esCompraEnRuta;
+        set
+        {
+            if (!SetProperty(ref _esCompraEnRuta, value))
+                return;
+            OnPropertyChanged(nameof(EsDespachoInterno));
+            OnPropertyChanged(nameof(FechaEtiqueta));
+        }
+    }
+    public bool EsDespachoInterno => !EsCompraEnRuta;
+    public string FechaEtiqueta => EsCompraEnRuta ? "Fecha del repostaje" : "Fecha";
+    public string EstacionServicio { get; set; } = string.Empty;
+    public string ComprobanteCompra { get; set; } = string.Empty;
+
+    private string _precioLitroTexto = string.Empty;
+    public string PrecioLitroTexto
+    {
+        get => _precioLitroTexto;
+        set { if (SetProperty(ref _precioLitroTexto, value)) OnPropertyChanged(nameof(TotalUsdTexto)); }
+    }
+    private decimal? PrecioLitroUsd => decimal.TryParse(PrecioLitroTexto, out var precio) ? precio : null;
+    public string TotalUsdTexto => decimal.TryParse(Litros, out var litros) &&
+        ValeCombustible.CalcularTotalCompraUsd(litros, PrecioLitroUsd) is { } total
+        ? Dinero.Texto(total, Moneda.USD) : "—";
+
+    public IReadOnlyList<StockCombustible> Origenes { get; }
+    private StockCombustible? _stock;
+    public StockCombustible? Stock
+    {
+        get => _stock;
+        set { if (SetProperty(ref _stock, value)) OnPropertyChanged(nameof(ExistenciaTexto)); }
+    }
 
     private ActivoFlota? _activoSeleccionado;
     public ActivoFlota? ActivoSeleccionado
@@ -83,7 +111,7 @@ public sealed class ValeCombustibleEditorViewModel : CrudEditorViewModelBase<Val
     public string Litros
     {
         get => _litros;
-        set => SetProperty(ref _litros, value);
+        set { if (SetProperty(ref _litros, value)) OnPropertyChanged(nameof(TotalUsdTexto)); }
     }
 
     private string _lectura = string.Empty;
@@ -107,7 +135,7 @@ public sealed class ValeCombustibleEditorViewModel : CrudEditorViewModelBase<Val
         set => SetProperty(ref _notas, value);
     }
 
-    public string ExistenciaTexto => $"Existencia de {Stock.Nombre}: {Stock.ExistenciaTexto}";
+    public string ExistenciaTexto => Stock is { } stock ? $"Disponible: {stock.ExistenciaL:N2} L" : string.Empty;
 
     public string EtiquetaLectura => ActivoSeleccionado?.EsTransporte == true
         ? "Odómetro (km)"
@@ -115,7 +143,7 @@ public sealed class ValeCombustibleEditorViewModel : CrudEditorViewModelBase<Val
 
     public string AyudaLectura => ActivoSeleccionado is null
         ? "Elija el activo para saber qué instrumento se lee."
-        : $"Última lectura registrada: {ActivoSeleccionado.UsoTexto}.";
+        : LecturaInstrumento.Referencia(ActivoSeleccionado);
 
     protected override bool Validar(out string? error)
     {
@@ -125,20 +153,33 @@ public sealed class ValeCombustibleEditorViewModel : CrudEditorViewModelBase<Val
             return false;
         }
 
-        if (!decimal.TryParse(Litros, out var litros) || litros <= 0)
+        if (EsDespachoInterno && Stock is null)
         {
-            error = "Los litros despachados deben ser un número mayor que cero.";
+            error = "Selecciona de dónde sale el gasoil.";
+            return false;
+        }
+        if (!decimal.TryParse(Litros, out var litros) || !CombustibleService.LitrosValidos(litros))
+        {
+            error = "Indica una cantidad positiva de litros con hasta dos decimales.";
             return false;
         }
 
-        if (!decimal.TryParse(Lectura, out var lectura) || lectura <= 0)
+        if (EsCompraEnRuta && (string.IsNullOrWhiteSpace(EstacionServicio) ||
+            ValeCombustible.CalcularTotalCompraUsd(litros, PrecioLitroUsd) is null ||
+            Fecha == default || Fecha.Date > ReferenciaMonetaria.Hoy))
         {
-            error = $"Indique la lectura del {(ActivoSeleccionado.EsTransporte ? "odómetro" : "horómetro")}.";
+            error = "Indica la estación, la fecha del repostaje y un precio por litro válido en USD.";
             return false;
         }
 
-        error = null;
-        return true;
+        if (!LecturaInstrumento.IntentarLeer(Lectura, out var lectura))
+        {
+            error = LecturaInstrumento.FormatoEsperado;
+            return false;
+        }
+
+        error = LecturaInstrumento.ErrorRegistro(ActivoSeleccionado, lectura);
+        return error is null;
     }
 
     public override ValeCombustible ObtenerResultado()
@@ -146,17 +187,23 @@ public sealed class ValeCombustibleEditorViewModel : CrudEditorViewModelBase<Val
         var vale = _original.Clonar();
 
         vale.Fecha = Fecha;
-        vale.StockCombustibleId = Stock.Id;
-        vale.StockCombustibleNombre = Stock.Nombre;
+        vale.EsCompraEnRuta = EsCompraEnRuta;
+        vale.StockCombustibleId = EsCompraEnRuta ? 0 : Stock!.Id;
+        vale.StockCombustibleNombre = EsCompraEnRuta ? string.Empty : Stock!.NombreVisible;
+        vale.EstacionServicio = EsCompraEnRuta ? EstacionServicio.Trim() : string.Empty;
+        vale.ComprobanteCompra = EsCompraEnRuta ? ComprobanteCompra.Trim() : string.Empty;
+        vale.PrecioLitroUsd = EsCompraEnRuta ? PrecioLitroUsd : null;
         vale.ActivoId = ActivoSeleccionado?.Id ?? 0;
         vale.ActivoCodigo = ActivoSeleccionado?.Codigo ?? string.Empty;
         vale.ActivoEtiqueta = ActivoSeleccionado?.Etiqueta ?? string.Empty;
         vale.EsTransporte = ActivoSeleccionado?.EsTransporte ?? false;
         vale.Litros = decimal.TryParse(Litros, out var litros) ? litros : 0m;
-        vale.Lectura = decimal.TryParse(Lectura, out var lectura) ? lectura : null;
+        vale.Lectura = LecturaInstrumento.IntentarLeer(Lectura, out var lectura) ? lectura : null;
         vale.ResponsableNombre = ResponsableNombre.Trim();
         vale.Notas = Notas.Trim();
 
         return vale;
     }
 }
+
+public sealed record OpcionTipoVale(string Texto, bool EsCompraEnRuta);

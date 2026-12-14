@@ -11,9 +11,15 @@ namespace ASO.Desktop;
 public static class Program
 {
     [STAThread]
-    public static void Main()
+    public static void Main(string[] args)
     {
         VelopackApp.Build().Run();
+
+        if (args.Length == 1 && args[0] == "--respaldar")
+        {
+            Environment.ExitCode = Services.RespaldoService.ProgramadoAsync().GetAwaiter().GetResult().Codigo;
+            return;
+        }
 
         var app = new App();
         app.InitializeComponent();

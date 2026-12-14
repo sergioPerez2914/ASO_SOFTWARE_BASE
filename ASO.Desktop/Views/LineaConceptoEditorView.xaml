@@ -18,7 +18,7 @@
                 SelectedItem="{Binding ConceptoSeleccionado}" />
     </controls:FormField>
 
-    <controls:FormField Etiqueta="Monto">
+    <controls:FormField Etiqueta="Monto (USD)">
       <TextBox Style="{StaticResource FormTextBoxStyle}"
                Text="{Binding Monto, UpdateSourceTrigger=PropertyChanged}" />
     </controls:FormField>

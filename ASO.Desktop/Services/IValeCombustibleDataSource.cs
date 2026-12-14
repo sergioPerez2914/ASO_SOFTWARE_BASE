@@ -11,4 +11,6 @@ public interface IValeCombustibleDataSource : ICrudDataSource<ValeCombustible, i
 {
     /// <summary>Vales de un activo: con ellos se calcula su consumo y su historial de uso.</summary>
     IEnumerable<ValeCombustible> GetByActivo(int activoId);
+    ValeCombustible Confirmar(ValeCombustible original, MovimientoBanco? pago = null);
+    ValeCombustible Anular(ValeCombustible original, string motivo);
 }

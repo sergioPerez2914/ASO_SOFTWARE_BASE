@@ -16,7 +16,7 @@ public sealed record LecturaHistorial(DateTime Fecha, decimal Valor, bool EsTran
     public string Unidad => EsTransporte ? "km" : "h";
 }
 
-public sealed record RecorridoRemolque(DateTime Fecha, int RemesaId, string ChutoPlaca, decimal Kilometros);
+public sealed record RecorridoRemolque(DateTime Fecha, int RemesaId, string VehiculoPlaca, decimal Kilometros);
 
 public sealed class TelemetriaService(IActivoFlotaDataSource activos, ILecturaTelemetriaDataSource lecturas,
     IValeCombustibleDataSource vales, IMantenimientoRegistroDataSource mantenimientos, IRemesaDataSource remesas,
@@ -24,7 +24,6 @@ public sealed class TelemetriaService(IActivoFlotaDataSource activos, ILecturaTe
 {
     public const string Submodulo = "Flota.Telemetria";
     public const int MaximoNota = 500;
-    private const decimal MaximaLectura = 9999999999999999.99m;
 
     public bool PuedeRegistrar => PuedeConsultar && sesion.Puede(Permisos.Telemetria.RegistrarLectura);
 
@@ -54,7 +53,7 @@ public sealed class TelemetriaService(IActivoFlotaDataSource activos, ILecturaTe
 
         var lecturasRemesa = activo.Tipo switch
         {
-            TipoActivo.Chuto => remesas.ObtenerPorVehiculo(activoId).SelectMany(LecturasDeRemesa),
+            TipoActivo.Chuto or TipoActivo.CamionRigido => remesas.ObtenerPorVehiculo(activoId).SelectMany(LecturasDeRemesa),
             TipoActivo.Cosechadora or TipoActivo.Tractor or TipoActivo.Alzadora =>
                 remesas.ObtenerPorMaquina(activoId).SelectMany(r => HorometrosDeRemesa(r, activoId)),
             _ => []
@@ -109,8 +108,8 @@ public sealed class TelemetriaService(IActivoFlotaDataSource activos, ILecturaTe
         if (id == Guid.Empty)
             throw new InvalidOperationException("La captura no tiene un identificador válido.");
 
-        if (valor is < 0 or > MaximaLectura || decimal.Round(valor, 2) != valor)
-            throw new InvalidOperationException("Ingrese una lectura no negativa, con hasta 16 cifras enteras y dos decimales.");
+        if (!LecturaInstrumento.EsValida(valor))
+            throw new InvalidOperationException(LecturaInstrumento.FormatoEsperado);
 
         nota = nota.Trim();
         if (nota.Length > MaximoNota)

@@ -39,7 +39,9 @@ public enum OrigenMovimiento
     FacturaCliente,
     FacturaProveedor,
     Liquidacion,
-    Transferencia
+    Transferencia,
+    ValeCompraCombustible,
+    Mantenimiento
 }
 
 /// <summary>
@@ -58,7 +60,9 @@ public enum CategoriaMovimiento
     GastoVario,
     AporteCapital,
     Retiro,
-    Otro
+    Otro,
+    Combustible,
+    Mantenimiento
 }
 
 /// <summary>
@@ -101,9 +105,7 @@ public class MovimientoBanco : IEntidad<int>, IDeOrganizacion
     /// Fecha valor: el día que el dinero se movió de verdad, no el día que alguien lo capturó.
     /// La elige el usuario, y es la que ordena el libro y calcula el saldo corrido.
     ///
-    /// Los tres documentos que originan asientos guardan además su propia fecha
-    /// (<c>FechaCobro</c>, <c>FechaPago</c>) y la conservan sin cambios: el documento dice
-    /// cuándo se dio por cobrado, el asiento dice cuándo se movió el dinero.
+    /// La factura o liquidación vinculada guarda la misma fecha efectiva de pago o cobro.
     /// </summary>
     public DateTime Fecha { get; set; }
 
@@ -111,6 +113,28 @@ public class MovimientoBanco : IEntidad<int>, IDeOrganizacion
 
     /// <summary>Siempre positivo; el signo lo da <see cref="Tipo"/>.</summary>
     public decimal Monto { get; set; }
+
+    public Moneda? MonedaReal { get; set; }
+    public Moneda? MonedaDocumento { get; set; }
+    public decimal? ImporteDocumento { get; set; }
+    public decimal? ImporteEsperado { get; set; }
+    public decimal? TasaBcvAplicada { get; set; }
+    public DateOnly? FechaTasaBcv { get; set; }
+    public DateOnly? FechaFuenteBcv { get; set; }
+    public string Comprobante { get; set; } = string.Empty;
+    public string RespaldoMonedaDocumento { get; set; } = string.Empty;
+    public string MotivoDiferencia { get; set; } = string.Empty;
+    public int? RevisadoPorId { get; set; }
+    public DateTimeOffset? FechaRevision { get; set; }
+    public int? CorrigeMovimientoId { get; set; }
+
+    public bool PendienteRevision => MonedaReal is null || TasaBcvAplicada is null;
+    public string TasaBcvTexto => TasaBcvAplicada is { } tasa && FechaTasaBcv is { } fecha
+        ? $"{tasa:N4} · {fecha:dd/MM/yyyy}"
+        : "Pendiente de revisión";
+    public string ResumenLiquidacion => $"{MontoTexto} · BCV {TasaBcvTexto}";
+    public string DiferenciaTexto => ImporteEsperado is { } esperado
+        ? Dinero.Texto(Monto - esperado, MonedaReal) : string.Empty;
 
     /// <summary>Qué fue: "Comisión bancaria", "Cobro factura FC-0012".</summary>
     public string Concepto { get; set; } = string.Empty;
@@ -158,7 +182,7 @@ public class MovimientoBanco : IEntidad<int>, IDeOrganizacion
 
     public string TipoTexto => Tipo == TipoMovimientoBanco.Entrada ? "Entrada" : "Salida";
 
-    public string MontoTexto => Monto.ToString("N2");
+    public string MontoTexto => Dinero.Texto(Monto, MonedaReal);
 
     /// <summary>Solo la columna que le toca; la otra queda vacía.</summary>
     public string EntradaTexto => Tipo == TipoMovimientoBanco.Entrada ? Monto.ToString("N2") : string.Empty;
@@ -200,6 +224,7 @@ public class MovimientoBanco : IEntidad<int>, IDeOrganizacion
         CategoriaMovimiento.AporteCapital => "Aporte de capital",
         CategoriaMovimiento.Retiro => "Retiro",
         CategoriaMovimiento.Otro => "Otro",
+        CategoriaMovimiento.Combustible => "Combustible",
         _ => Categoria.ToString()
     };
 
@@ -211,6 +236,8 @@ public class MovimientoBanco : IEntidad<int>, IDeOrganizacion
         OrigenMovimiento.FacturaProveedor => "Factura de proveedor",
         OrigenMovimiento.Liquidacion => "Liquidación",
         OrigenMovimiento.Transferencia => "Transferencia",
+        OrigenMovimiento.Mantenimiento => "Mantenimiento",
+        OrigenMovimiento.ValeCompraCombustible => "Vale de compra en ruta",
         _ => Origen.ToString()
     };
 
@@ -221,6 +248,8 @@ public class MovimientoBanco : IEntidad<int>, IDeOrganizacion
         (OrigenMovimiento.FacturaProveedor, { } id) => $"Factura Nº {id}",
         (OrigenMovimiento.Liquidacion, { } id) => $"Liquidación Nº {id}",
         (OrigenMovimiento.Transferencia, _) => "Entre cuentas",
+        (OrigenMovimiento.Mantenimiento, { } id) => $"Mantenimiento Nº {id}",
+        (OrigenMovimiento.ValeCompraCombustible, { } id) => $"Vale Nº {id}",
         _ => "—"
     };
 

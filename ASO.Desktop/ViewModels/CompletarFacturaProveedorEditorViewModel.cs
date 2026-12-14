@@ -16,6 +16,7 @@ public sealed class CompletarFacturaProveedorEditorViewModel : CrudEditorViewMod
     public CompletarFacturaProveedorEditorViewModel(FacturaProveedor factura)
     {
         Resumen = $"{factura.ProveedorNombre} — {factura.Descripcion} — {factura.MontoTexto}";
+        FechaEmision = factura.FechaEmision;
         FechaVencimiento = DateTime.Today.AddDays(30);
     }
 
@@ -26,6 +27,7 @@ public sealed class CompletarFacturaProveedorEditorViewModel : CrudEditorViewMod
     public override string TextoAccion => "Completar";
 
     public string Resumen { get; }
+    public DateTime FechaEmision { get; set; }
 
     private string _numeroDocumento = string.Empty;
     public string NumeroDocumento
@@ -48,7 +50,6 @@ public sealed class CompletarFacturaProveedorEditorViewModel : CrudEditorViewMod
             error = "Indique el número de la factura del proveedor.";
             return false;
         }
-
         error = null;
         return true;
     }

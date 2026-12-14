@@ -118,7 +118,7 @@
           </WrapPanel>
 
           <TextBlock Grid.Row="0" Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"
-                     Text="{Binding ResumenDeuda}" FontSize="{StaticResource FsBody}"
+                   Text="{Binding ResumenDeuda}" TextWrapping="Wrap" FontSize="{StaticResource FsBody}"
                      Foreground="{DynamicResource TextSecondaryBrush}" />
 
           <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal"
@@ -143,6 +143,11 @@
 
       <Border Grid.Row="1" Style="{StaticResource SectionCardStyle}" Padding="0">
         <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <TextBlock Grid.Row="1" Text="{Binding ResumenPago}" Margin="12,0,12,0" TextWrapping="Wrap" />
           <DataGrid x:Name="Tabla1" Style="{StaticResource DataGridStyle}"
                     ItemsSource="{Binding ItemsView}"
                     SelectedItem="{Binding SelectedItem}">

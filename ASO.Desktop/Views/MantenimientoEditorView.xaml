@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="ASO.Desktop.Views.MantenimientoEditorView"
+<UserControl x:Class="ASO.Desktop.Views.MantenimientoEditorView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -8,6 +8,9 @@
              d:DesignWidth="520">
 
   <StackPanel>
+    <controls:FormField Etiqueta="Modalidad">
+      <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Modalidades}" SelectedItem="{Binding Modalidad}" />
+    </controls:FormField>
     <Grid>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
@@ -48,7 +51,7 @@
       </StackPanel>
 
       <StackPanel Grid.Row="1" Grid.Column="2">
-        <controls:FormField Etiqueta="{Binding EtiquetaLectura}"
+        <controls:FormField Etiqueta="{Binding EtiquetaLectura}" Ayuda="{Binding ReferenciaLectura}"
                             Visibility="{Binding MostrarLectura, Converter={StaticResource BoolToVis}}">
           <TextBox Style="{StaticResource FormTextBoxStyle}"
                    Text="{Binding LecturaTexto, UpdateSourceTrigger=PropertyChanged}"
@@ -56,59 +59,45 @@
         </controls:FormField>
       </StackPanel>
 
-      <StackPanel Grid.Row="2" Grid.Column="0">
-        <controls:FormField Etiqueta="Costo de repuestos">
-          <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   Text="{Binding CostoRepuestosTexto, UpdateSourceTrigger=PropertyChanged}" />
-        </controls:FormField>
-      </StackPanel>
-
-      <StackPanel Grid.Row="2" Grid.Column="2">
-        <controls:FormField Etiqueta="Costo de mano de obra">
-          <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   Text="{Binding CostoManoObraTexto, UpdateSourceTrigger=PropertyChanged}" />
-        </controls:FormField>
-      </StackPanel>
     </Grid>
 
+    <controls:FormField Etiqueta="{Binding EtiquetaCosto}">
+      <TextBox Style="{StaticResource FormTextBoxStyle}" Text="{Binding CostoManoObraTexto, UpdateSourceTrigger=PropertyChanged}" />
+    </controls:FormField>
+    <TextBlock Text="{Binding ReferenciaCostoTexto}" TextWrapping="Wrap" Margin="0,6,0,0" />
+    <ContentControl Content="{Binding CuentaPorPagar}" Visibility="{Binding EsCredito, Converter={StaticResource BoolToVis}}" />
     <controls:FormField Etiqueta="Descripción del trabajo">
       <TextBox Style="{StaticResource FormTextBoxStyle}"
-               AcceptsReturn="True" MinLines="2" TextWrapping="Wrap"
+               AcceptsReturn="True" MinLines="2" TextWrapping="Wrap" MaxLength="500"
                VerticalContentAlignment="Top"
                Text="{Binding Descripcion, UpdateSourceTrigger=PropertyChanged}" />
     </controls:FormField>
 
-    <controls:FormField Etiqueta="Repuestos usados">
-      <TextBox Style="{StaticResource FormTextBoxStyle}"
-               AcceptsReturn="True" MinLines="2" TextWrapping="Wrap"
-               VerticalContentAlignment="Top"
-               Text="{Binding RepuestosUsados, UpdateSourceTrigger=PropertyChanged}"
-               ToolTip="Un repuesto por línea. Se descontará de Inventario cuando exista el módulo." />
+    <StackPanel Visibility="{Binding EsInterno, Converter={StaticResource BoolToVis}}">
+      <controls:FormField Etiqueta="Empleado">
+        <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Empleados}"
+                  DisplayMemberPath="Nombre" SelectedItem="{Binding EmpleadoSeleccionado}" />
+      </controls:FormField>
+      <controls:FormField Etiqueta="Artículos de almacén (opcional)">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Agregar" Style="{StaticResource SecondaryButtonStyle}"
+                  Command="{Binding AgregarArticuloCommand}" Margin="8,0,0,0" />
+          <TextBox DockPanel.Dock="Right" Width="78" Style="{StaticResource FormTextBoxStyle}"
+                   Text="{Binding CantidadArticulo, UpdateSourceTrigger=PropertyChanged}" ToolTip="Cantidad" Margin="8,0,0,0" />
+          <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Articulos}"
+                    DisplayMemberPath="Nombre" SelectedItem="{Binding ArticuloSeleccionado}" />
+        </DockPanel>
+      </controls:FormField>
+      <ListBox ItemsSource="{Binding ArticulosCargados}" SelectedItem="{Binding ArticuloCargado}"
+               DisplayMemberPath="Etiqueta" MaxHeight="110" />
+      <Button Content="Quitar artículo seleccionado" Style="{StaticResource SecondaryButtonStyle}"
+              Command="{Binding QuitarArticuloCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" />
+    </StackPanel>
+
+    <controls:FormField Etiqueta="Remesa vinculada (opcional)">
+      <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding RemesasVinculables}"
+                DisplayMemberPath="Etiqueta" SelectedItem="{Binding OpcionRemesaSeleccionada}" />
     </controls:FormField>
-
-    <Grid>
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="16" />
-        <ColumnDefinition Width="*" />
-      </Grid.ColumnDefinitions>
-
-      <StackPanel Grid.Column="0">
-        <controls:FormField Etiqueta="Realizado por">
-          <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   Text="{Binding RealizadoPor, UpdateSourceTrigger=PropertyChanged}"
-                   ToolTip="Se vinculará al padrón de Nómina cuando exista el módulo" />
-        </controls:FormField>
-      </StackPanel>
-
-      <StackPanel Grid.Column="2">
-        <controls:FormField Etiqueta="Remesa vinculada (opcional)">
-          <ComboBox Style="{StaticResource FormComboBoxStyle}"
-                    ItemsSource="{Binding RemesasVinculables}" DisplayMemberPath="Etiqueta"
-                    SelectedItem="{Binding OpcionRemesaSeleccionada}"
-                    ToolTip="El trabajo aparecerá en la línea de tiempo de esa remesa" />
-        </controls:FormField>
-      </StackPanel>
-    </Grid>
+    <TextBlock Text="{Binding RecorridoRemesaTexto}" Foreground="{DynamicResource TextMutedBrush}" />
   </StackPanel>
 </UserControl>

@@ -67,7 +67,6 @@ public static class MatrizPermisos
         Permisos.Ver(TelemetriaService.Submodulo),
         Permisos.Ver("Inventario.Combustible"),
         Permisos.Ver("Inventario.Compras"),
-        Permisos.Ver("Nomina.Horarios"),
 
         Permisos.Remesas.Crear,
         Permisos.Remesas.Editar,
@@ -85,9 +84,6 @@ public static class MatrizPermisos
         Permisos.Combustible.Eliminar,
         Permisos.Combustible.Confirmar,
 
-        Permisos.Horarios.Crear,
-        Permisos.Horarios.Editar,
-        Permisos.Horarios.RegistrarSalida,
 
         // Identifica y envía la necesidad; comparar proveedores y aprobar el gasto (la orden de
         // compra) queda exclusivo del administrador.
@@ -122,6 +118,7 @@ public static class MatrizPermisos
         Permisos.Inventario.Editar,
         Permisos.Inventario.Eliminar,
         Permisos.Inventario.RegistrarSalida,
+        Permisos.Inventario.RegistrarAjuste,
         Permisos.Inventario.ConfirmarSalida,
         Permisos.Inventario.AnularSalida,
         Permisos.Inventario.EliminarSalida,
@@ -133,9 +130,6 @@ public static class MatrizPermisos
         Permisos.Combustible.Anular,
         Permisos.Combustible.Recargar,
 
-        Permisos.Lubricantes.Crear,
-        Permisos.Lubricantes.Editar,
-        Permisos.Lubricantes.Eliminar,
 
         Permisos.Requisicion.Crear,
         Permisos.Requisicion.Editar,

@@ -9,4 +9,7 @@ namespace ASO.Desktop.Services;
 /// </summary>
 public interface IInventoryDataSource : ICrudDataSource<InventoryItem, string>
 {
+    byte[]? LeerFoto(string codigo);
+    IReadOnlyList<EntradaAlmacen> ObtenerAjustes();
+    EntradaAlmacen RegistrarAjuste(EntradaAlmacen ajuste);
 }

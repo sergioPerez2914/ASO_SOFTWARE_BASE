@@ -1,4 +1,4 @@
-﻿namespace ASO.Desktop.Services;
+namespace ASO.Desktop.Services;
 
 /// <summary>
 /// Catalogo de los permisos que existen, en formato "Modulo.Accion".
@@ -62,6 +62,7 @@ public static class Permisos
         public const string Editar = "Inventario.Editar";
         public const string Eliminar = "Inventario.Eliminar";
         public const string RegistrarSalida = "Inventario.RegistrarSalida";
+        public const string RegistrarAjuste = "Inventario.RegistrarAjuste";
         public const string ConfirmarSalida = "Inventario.ConfirmarSalida";
         public const string AnularSalida = "Inventario.AnularSalida";
 
@@ -80,16 +81,7 @@ public static class Permisos
         public const string Confirmar = "Combustible.Confirmar";
         public const string Anular = "Combustible.Anular";
         public const string Recargar = "Combustible.Recargar";
-    }
-
-    /// <summary>Catálogo de lubricantes (Marca + Tipo + Grado), pestaña de Inventario ·
-    /// Combustible. Maestro simple, sin máquina de estados — mismo trato que Proveedores: el
-    /// remesero no administra catálogos maestros, solo los ve.</summary>
-    public static class Lubricantes
-    {
-        public const string Crear = "Lubricantes.Crear";
-        public const string Editar = "Lubricantes.Editar";
-        public const string Eliminar = "Lubricantes.Eliminar";
+        public const string AdministrarDepositos = "Combustible.AdministrarDepositos";
     }
 
     /// <summary>Primer eslabón del flujo de compras: identificar cuánto hace falta.</summary>
@@ -132,21 +124,6 @@ public static class Permisos
     }
 
     /// <summary>Padron de campo, separado de Empleados: son dos padrones distintos.</summary>
-    public static class PersonalCampo
-    {
-        public const string Crear = "PersonalCampo.Crear";
-        public const string Editar = "PersonalCampo.Editar";
-        public const string Eliminar = "PersonalCampo.Eliminar";
-    }
-
-    public static class Horarios
-    {
-        public const string Crear = "Horarios.Crear";
-        public const string Editar = "Horarios.Editar";
-        public const string Eliminar = "Horarios.Eliminar";
-        public const string RegistrarSalida = "Horarios.RegistrarSalida";
-    }
-
     public static class Nomina
     {
         public const string Crear = "Nomina.Crear";

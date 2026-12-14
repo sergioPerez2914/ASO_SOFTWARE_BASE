@@ -1,4 +1,3 @@
-using System.Globalization;
 using ASO.Desktop.Models;
 using ASO.Desktop.Services;
 
@@ -13,15 +12,15 @@ public sealed class LecturaTelemetriaEditorViewModel(ActivoFlota activo, Telemet
     public override string TextoAccion => "Registrar";
     public string Activo => activo.Etiqueta;
     public string Instrumento => activo.EsTransporte ? "Odómetro (km)" : "Horómetro (h)";
+    public string ReferenciaLectura => LecturaInstrumento.Referencia(activo);
     public string Lectura { get; set; } = string.Empty;
     public string Nota { get; set; } = string.Empty;
 
     protected override bool Validar(out string? error)
     {
-        const NumberStyles formato = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
-        if (!decimal.TryParse(Lectura.Trim(), formato, CultureInfo.CurrentCulture, out var valor))
+        if (!LecturaInstrumento.IntentarLeer(Lectura, out var valor))
         {
-            error = "Ingrese una lectura numérica sin separador de miles.";
+            error = LecturaInstrumento.FormatoEsperado;
             return false;
         }
 

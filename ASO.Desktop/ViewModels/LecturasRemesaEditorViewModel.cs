@@ -22,12 +22,17 @@ public sealed class LecturasRemesaEditorViewModel : CrudEditorViewModelBase
         foreach (var unidad in servicio.ObtenerUnidadesLectura(remesa, servicios))
         {
             var lectura = iniciales.De(unidad.Tipo);
-            if (finales && unidad.Tipo == TipoActivo.Chuto && lectura is null)
-                filas.Add(new FilaLecturaRemesa(unidad, finales: false, null, inicialHistorica: true));
+            FilaLecturaRemesa? inicialFaltante = null;
+            if (finales && lectura is null)
+            {
+                inicialFaltante = new FilaLecturaRemesa(unidad, finales: false, null, inicialEnRecepcion: true);
+                filas.Add(inicialFaltante);
+            }
 
             var conservaUnidad = original is not null &&
                 LecturasRemesa.ActivoElegible(original, serviciosAnteriores, unidad.Tipo) == unidad.Id;
-            filas.Add(new FilaLecturaRemesa(unidad, finales, conservaUnidad || finales ? lectura : null));
+            filas.Add(new FilaLecturaRemesa(unidad, finales, conservaUnidad || finales ? lectura : null,
+                inicialFaltante: inicialFaltante));
         }
         Filas = filas;
     }
@@ -35,8 +40,9 @@ public sealed class LecturasRemesaEditorViewModel : CrudEditorViewModelBase
     public override string Titulo => _finales ? "Lecturas finales" : "Lecturas iniciales";
     public override string TextoAccion => "Guardar lecturas";
     public IReadOnlyList<FilaLecturaRemesa> Filas { get; }
-    public bool TieneHorometros => Filas.Any(f => f.Tipo != TipoActivo.Chuto);
+    public bool TieneHorometros => Filas.Any(f => !ActivoFlota.EsVehiculoMotorizado(f.Tipo));
     public LecturasRemesa Lecturas { get; private set; }
+    public LecturasRecepcion Recepcion { get; private set; }
     public BoletoCentralEditorViewModel? ComparacionBoleto { get; private set; }
     public bool MostrarComparacion => ComparacionBoleto is not null;
 
@@ -49,20 +55,21 @@ public sealed class LecturasRemesaEditorViewModel : CrudEditorViewModelBase
     internal void ConfigurarComparacion(BoletoCentralEditorViewModel boleto)
     {
         ComparacionBoleto = boleto;
-        foreach (var fila in Filas.Where(f => f.Tipo == TipoActivo.Chuto))
+        foreach (var fila in Filas.Where(f => ActivoFlota.EsVehiculoMotorizado(f.Tipo)))
             fila.PropertyChanged += (_, _) => ActualizarComparacion();
     }
 
     private void ActualizarComparacion() =>
-        ComparacionBoleto?.CompararConOdometros(Leer(TipoActivo.Chuto, inicialHistorica: true), Leer(TipoActivo.Chuto));
+        ComparacionBoleto?.CompararConOdometros(Leer(_remesa.TipoVehiculo, inicialEnRecepcion: true), Leer(_remesa.TipoVehiculo));
 
     protected override bool Validar(out string? error)
     {
-        Lecturas = new LecturasRemesa(Leer(TipoActivo.Chuto), Leer(TipoActivo.Cosechadora),
-            Leer(TipoActivo.Tractor), Leer(TipoActivo.Alzadora), Leer(TipoActivo.Chuto, inicialHistorica: true));
+        Lecturas = LeerFilas(inicialEnRecepcion: false);
+        var inicialesFaltantes = LeerFilas(inicialEnRecepcion: true);
+        Recepcion = new LecturasRecepcion(Lecturas, inicialesFaltantes);
         try
         {
-            error = _servicio.ErrorLecturas(_remesa, _servicios, Lecturas, _finales);
+            error = _servicio.ErrorLecturas(_remesa, _servicios, Lecturas, _finales, inicialesFaltantes);
         }
         catch (InvalidOperationException ex)
         {
@@ -71,40 +78,68 @@ public sealed class LecturasRemesaEditorViewModel : CrudEditorViewModelBase
         return error is null;
     }
 
-    private decimal? Leer(TipoActivo tipo, bool inicialHistorica = false)
+    private LecturasRemesa LeerFilas(bool inicialEnRecepcion) => new(
+        Leer(_remesa.TipoVehiculo, inicialEnRecepcion), Leer(TipoActivo.Cosechadora, inicialEnRecepcion),
+        Leer(TipoActivo.Tractor, inicialEnRecepcion), Leer(TipoActivo.Alzadora, inicialEnRecepcion));
+
+    private decimal? Leer(TipoActivo tipo, bool inicialEnRecepcion = false)
     {
-        var fila = Filas.FirstOrDefault(f => f.Tipo == tipo && f.InicialHistorica == inicialHistorica);
-        return fila is not null && OdometroRemesa.TryLeer(fila.Texto, out var valor) ? valor : null;
+        var fila = Filas.FirstOrDefault(f => f.Tipo == tipo && f.InicialEnRecepcion == inicialEnRecepcion);
+        return fila is not null && LecturaInstrumento.IntentarLeer(fila.Texto, out var valor) ? valor : null;
     }
 }
 
 public sealed class FilaLecturaRemesa : ViewModelBase
 {
-    public FilaLecturaRemesa(ActivoFlota unidad, bool finales, decimal? inicio, bool inicialHistorica = false)
+    private readonly ActivoFlota _unidad;
+    private readonly bool _finales;
+    private readonly decimal? _inicio;
+    private readonly FilaLecturaRemesa? _inicialFaltante;
+
+    public FilaLecturaRemesa(ActivoFlota unidad, bool finales, decimal? inicio, bool inicialEnRecepcion = false,
+        FilaLecturaRemesa? inicialFaltante = null)
     {
+        _unidad = unidad;
+        _finales = finales;
+        _inicio = inicio;
+        _inicialFaltante = inicialFaltante;
         Tipo = unidad.Tipo;
-        InicialHistorica = inicialHistorica;
+        InicialEnRecepcion = inicialEnRecepcion;
         var marcaModelo = $"{unidad.Marca} {unidad.Modelo}".Trim();
         var nombre = string.IsNullOrWhiteSpace(unidad.Descripcion) ? marcaModelo : unidad.Descripcion.Trim();
         if (nombre.Length == 0)
             nombre = unidad.TipoTexto;
         var identificador = string.IsNullOrWhiteSpace(unidad.Placa) ? unidad.Codigo : unidad.Placa;
-        var instrumento = Tipo == TipoActivo.Chuto ? "Odómetro" : "Horómetro";
-        var medida = Tipo == TipoActivo.Chuto ? "km" : "h";
+        var motorizado = ActivoFlota.EsVehiculoMotorizado(Tipo);
+        var instrumento = motorizado ? "Odómetro" : "Horómetro";
+        var medida = motorizado ? "km" : "h";
         var momento = finales ? "final" : "inicial";
         Etiqueta = $"{nombre} · {identificador} · {instrumento} {momento} ({medida})";
-        var inicial = finales && inicio.HasValue ? $"Inicial {inicio:0.##} {medida}" : null;
-        var ultima = LecturasRemesa.UltimaRegistrada(unidad) is { } registrada
-            ? $"Última registrada {registrada:0.##} {medida}"
-            : null;
-        Referencia = inicial is not null && ultima is not null ? $"{inicial} · {ultima}" : inicial ?? ultima ?? string.Empty;
+        if (inicialFaltante is not null)
+            inicialFaltante.PropertyChanged += (_, _) => OnPropertyChanged(nameof(Referencia));
+
         _texto = finales ? string.Empty : inicio?.ToString("0.##") ?? string.Empty;
     }
 
     public TipoActivo Tipo { get; }
-    public bool InicialHistorica { get; }
+    public bool InicialEnRecepcion { get; }
     public string Etiqueta { get; }
-    public string Referencia { get; }
+    public string Referencia
+    {
+        get
+        {
+            var referencia = LecturaInstrumento.Referencia(_unidad);
+            if (!_finales)
+                return referencia;
+
+            var inicial = _inicio;
+            if (_inicialFaltante is { } fila && LecturaInstrumento.IntentarLeer(fila.Texto, out var captura))
+                inicial = captura;
+            return inicial is { } valor
+                ? $"Lectura inicial: {LecturaInstrumento.Formatear(valor, _unidad.EsTransporte)}. {referencia}"
+                : $"Complete la lectura inicial. {referencia}";
+        }
+    }
 
     private string _texto;
     public string Texto

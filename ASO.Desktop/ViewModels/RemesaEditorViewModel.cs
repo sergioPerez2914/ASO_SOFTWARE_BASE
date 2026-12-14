@@ -25,12 +25,10 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
 
     public RemesaEditorViewModel(Remesa original,
                                  IFincaDataSource fincas,
-                                 IPersonalCampoDataSource personal,
+                                 IEmpleadoDataSource personal,
                                  IActivoFlotaDataSource flota,
-                                 FlotaService gestionFlota,
                                  NucleoColaboradorService colaboradores,
                                  IServicioDialogo dialogos,
-                                 SolicitudesDeCambio solicitudes,
                                  RemesaService servicio)
     {
         _original = original;
@@ -39,27 +37,51 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
         _dialogos = dialogos;
 
         Fincas = [.. fincas.GetAll()];
-        var activos = flota.GetAll().OrderBy(a => a.Codigo).ToArray();
-        Vehiculos = [.. activos.Where(a => a.Tipo == TipoActivo.Chuto)];
+        var todosLosActivos = flota.GetAll().OrderBy(a => a.Codigo).ToArray();
+        var activos = todosLosActivos.Where(a => !a.EsDeTerceros).ToArray();
+        Vehiculos = [.. activos.Where(a => ActivoFlota.EsVehiculoMotorizado(a.Tipo))];
         Remolques = [.. activos.Where(a => a.Tipo == TipoActivo.Remolque && a.Estado == EstadoActivo.Operativo)];
         Cosechadoras = [.. activos.Where(a => a.Tipo == TipoActivo.Cosechadora)];
         Tractores = [.. activos.Where(a => a.Tipo == TipoActivo.Tractor)];
         Alzadoras = [.. activos.Where(a => a.Tipo == TipoActivo.Alzadora)];
         Nucleos = [.. colaboradores.ObtenerOpciones()];
+
+        var propios = personal.GetAll().Where(p => p.Activo).OrderBy(p => p.Nombre).ToArray();
+        var operadores = propios.Where(p => p.Roles.HasFlag(RolEmpleado.Operador)).ToArray();
+        OperadorCosechadora = new(operadores, p => p.Nombre);
+        OperadorTractor = new(operadores, p => p.Nombre);
+        OperadorAlzadora = new(operadores, p => p.Nombre);
+        Chofer = new(propios.Where(p => p.Roles.HasFlag(RolEmpleado.Chofer)), p => p.Nombre);
+        Remesero = new(propios.Where(p => p.Roles.HasFlag(RolEmpleado.Remesero)), p => p.Nombre);
+        Supervisor = new(propios.Where(p => p.Roles.HasFlag(RolEmpleado.Supervisor)), p => p.Nombre);
+        Cosechadora = new(Cosechadoras, a => a.Etiqueta, 30);
+        Tractor = new(Tractores, a => a.Etiqueta, 30);
+        Alzadora = new(Alzadoras, a => a.Etiqueta, 30);
+        Vehiculo = new(Vehiculos, a => a.EtiquetaTransporte, 20);
+        Remolque = new(Remolques, a => a.Etiqueta, 20);
+
+        Vehiculo.PropertyChanged += (_, _) => OnPropertyChanged(nameof(MostrarRemolques));
         NucleoCorte = SeleccionarNucleo(original.NucleoCorteCodigo);
         NucleoAlzaEmpuje = SeleccionarNucleo(original.NucleoAlzaEmpujeCodigo);
         NucleoTransporte = SeleccionarNucleo(original.NucleoTransporteCodigo);
 
-        AgregarCosechadoraExternaCommand = CrearComandoRegistroExterno(TipoActivo.Cosechadora, Cosechadoras,
-            activo => CosechadoraSeleccionada = activo);
-        AgregarTractorExternoCommand = CrearComandoRegistroExterno(TipoActivo.Tractor, Tractores,
-            activo => TractorSeleccionado = activo);
-        AgregarAlzadoraExternaCommand = CrearComandoRegistroExterno(TipoActivo.Alzadora, Alzadoras,
-            activo => AlzadoraSeleccionada = activo);
-        AgregarChutoExternoCommand = CrearComandoRegistroExterno(TipoActivo.Chuto, Vehiculos,
-            activo => VehiculoSeleccionado = activo);
-        AgregarRemolqueExternoCommand = CrearComandoRegistroExterno(TipoActivo.Remolque, Remolques,
-            activo => RemolqueSeleccionado = activo);
+        AgregarRemolqueCommand = new RelayCommand(() =>
+        {
+            var placa = Remolque.EsExterno ? Remolque.Texto.Trim() : Remolque.Seleccion?.Placa;
+            if (string.IsNullOrWhiteSpace(placa))
+                return;
+            RemolquesAsignados.Add(new RemolqueRemesa { ActivoId = Remolque.Id, Placa = placa });
+            Remolque.Seleccion = null;
+            Remolque.Texto = string.Empty;
+        }, () => MostrarRemolques && (Remolque.EsExterno ? Remolque.TieneTexto &&
+            !RemolquesAsignados.Any(r => r.Placa.Equals(Remolque.Texto.Trim(), StringComparison.OrdinalIgnoreCase))
+            : Remolque.Seleccion is { } remolque && !RemolquesAsignados.Any(r => r.ActivoId == remolque.Id)));
+
+        QuitarRemolqueCommand = new RelayCommand(() =>
+        {
+            if (RemolqueAsignadoSeleccionado is { } remolque)
+                RemolquesAsignados.Remove(remolque);
+        }, () => RemolqueAsignadoSeleccionado is not null);
         AgregarNucleoCommand = new RelayCommand(() =>
         {
             var editor = new NucleoColaboradorEditorViewModel(colaboradores);
@@ -67,15 +89,9 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
                 Nucleos.Add(agregado);
         }, () => colaboradores.PuedeRegistrar);
 
-        var todoElPersonal = personal.GetAll().ToList();
-        Operadores = [.. todoElPersonal.Where(p => p.Rol == RolCampo.Operador)];
-        Tractoristas = [.. todoElPersonal.Where(p => p.Rol == RolCampo.Tractorista)];
-        Choferes = [.. todoElPersonal.Where(p => p.Rol == RolCampo.Chofer)];
-        Remeseros = [.. todoElPersonal.Where(p => p.Rol == RolCampo.Remesero)];
-
         if (EsEdicion)
         {
-            CargarDesde(original);
+            CargarDesde(original, todosLosActivos);
         }
         else
         {
@@ -84,31 +100,6 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
             InicioCargaHora = ahora.ToString("HH:mm", CultureInfo.InvariantCulture);
         }
 
-        ICommand CrearComandoRegistroExterno(TipoActivo tipo, ObservableCollection<ActivoFlota> opciones,
-            Action<ActivoFlota> seleccionar) => new RelayCommand(() =>
-        {
-            if (solicitudes.RequierePeticion(Permisos.Flota.Crear))
-            {
-                solicitudes.Solicitar(Permisos.Flota.Crear, $"Registrar {tipo.ToString().ToLowerInvariant()} de terceros",
-                    nameof(ActivoFlota), string.Empty, Titulo);
-                return;
-            }
-            var editor = new ActivoEditorViewModel(new ActivoFlota { Estado = EstadoActivo.Operativo }, tipo);
-            if (!dialogos.MostrarEditor(editor))
-                return;
-            ActivoFlota activo;
-            try
-            {
-                activo = gestionFlota.Agregar(editor.ObtenerResultado());
-            }
-            catch (InvalidOperationException ex)
-            {
-                dialogos.Informar("Flota", ex.Message);
-                return;
-            }
-            opciones.Add(activo);
-            seleccionar(activo);
-        }, () => solicitudes.PuedeIntentar(Permisos.Flota.Crear));
     }
 
     public bool EsEdicion => _original.Id != 0;
@@ -122,20 +113,27 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
     public IReadOnlyList<Finca> Fincas { get; }
     public ObservableCollection<ActivoFlota> Vehiculos { get; }
     public ObservableCollection<ActivoFlota> Remolques { get; }
+    public ObservableCollection<RemolqueRemesa> RemolquesAsignados { get; } = [];
     public ObservableCollection<ActivoFlota> Cosechadoras { get; }
     public ObservableCollection<ActivoFlota> Tractores { get; }
     public ObservableCollection<ActivoFlota> Alzadoras { get; }
     public ObservableCollection<NucleoColaborador> Nucleos { get; }
-    public ICommand AgregarCosechadoraExternaCommand { get; }
-    public ICommand AgregarTractorExternoCommand { get; }
-    public ICommand AgregarAlzadoraExternaCommand { get; }
-    public ICommand AgregarChutoExternoCommand { get; }
-    public ICommand AgregarRemolqueExternoCommand { get; }
+    public ICommand AgregarRemolqueCommand { get; }
+    public ICommand QuitarRemolqueCommand { get; }
     public ICommand AgregarNucleoCommand { get; }
-    public IReadOnlyList<PersonalCampo> Operadores { get; }
-    public IReadOnlyList<PersonalCampo> Tractoristas { get; }
-    public IReadOnlyList<PersonalCampo> Choferes { get; }
-    public IReadOnlyList<PersonalCampo> Remeseros { get; }
+    public AsignacionRemesa<Empleado> OperadorCosechadora { get; }
+    public AsignacionRemesa<Empleado> OperadorTractor { get; }
+    public AsignacionRemesa<Empleado> OperadorAlzadora { get; }
+    public AsignacionRemesa<Empleado> Chofer { get; }
+    public AsignacionRemesa<Empleado> Remesero { get; }
+    public AsignacionRemesa<Empleado> Supervisor { get; }
+    public AsignacionRemesa<ActivoFlota> Cosechadora { get; }
+    public AsignacionRemesa<ActivoFlota> Tractor { get; }
+    public AsignacionRemesa<ActivoFlota> Alzadora { get; }
+    public AsignacionRemesa<ActivoFlota> Vehiculo { get; }
+    public AsignacionRemesa<ActivoFlota> Remolque { get; }
+    public TipoActivo[] TiposVehiculo { get; } = [TipoActivo.Chuto, TipoActivo.CamionRigido];
+    public TipoActivo TipoVehiculoExterno { get; set; } = TipoActivo.Chuto;
     public IReadOnlyList<TipoCosecha> TiposCosecha { get; } = [TipoCosecha.Manual, TipoCosecha.Mecanizada];
 
     // --- Ubicación (cascada finca → lote → tablón) ---
@@ -190,96 +188,51 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
         {
             if (!SetProperty(ref _tipoCosecha, value))
                 return;
-            if (!EsCosechaMecanizada)
-            {
-                OperadorSeleccionado = null;
-                CosechadoraSeleccionada = null;
-            }
             OnPropertyChanged(nameof(EsCosechaMecanizada));
         }
     }
 
     public bool EsCosechaMecanizada => TipoCosechaSeleccionado == TipoCosecha.Mecanizada;
 
-    private ActivoFlota? _tractor;
-    public ActivoFlota? TractorSeleccionado
+    public bool MostrarRemolques => Vehiculo.Id.HasValue || Vehiculo.TieneTexto;
+    public RemolqueRemesa? RemolqueAsignadoSeleccionado { get; set; }
+
+    private NucleoColaborador? _nucleoCorte, _nucleoAlzaEmpuje, _nucleoTransporte;
+    public NucleoColaborador? NucleoCorte
     {
-        get => _tractor;
-        set => SetProperty(ref _tractor, value);
+        get => _nucleoCorte;
+        set { if (SetProperty(ref _nucleoCorte, value)) ActualizarOpcionesExternas(); }
+    }
+    public NucleoColaborador? NucleoAlzaEmpuje
+    {
+        get => _nucleoAlzaEmpuje;
+        set { if (SetProperty(ref _nucleoAlzaEmpuje, value)) ActualizarOpcionesExternas(); }
+    }
+    public NucleoColaborador? NucleoTransporte
+    {
+        get => _nucleoTransporte;
+        set { if (SetProperty(ref _nucleoTransporte, value)) ActualizarOpcionesExternas(); }
     }
 
-    private ActivoFlota? _cosechadora;
-    public ActivoFlota? CosechadoraSeleccionada
+    private void ActualizarOpcionesExternas()
     {
-        get => _cosechadora;
-        set => SetProperty(ref _cosechadora, value);
+        var propio = Nucleos.FirstOrDefault()?.CodigoCam;
+        bool EsOtro(NucleoColaborador? nucleo) => nucleo is not null &&
+            !string.Equals(nucleo.CodigoCam, propio, StringComparison.OrdinalIgnoreCase);
+        OperadorCosechadora.PermitirExterno = Cosechadora.PermitirExterno = EsOtro(NucleoCorte);
+        OperadorTractor.PermitirExterno = OperadorAlzadora.PermitirExterno =
+            Tractor.PermitirExterno = Alzadora.PermitirExterno = EsOtro(NucleoAlzaEmpuje);
+        Chofer.PermitirExterno = Vehiculo.PermitirExterno = Remolque.PermitirExterno = EsOtro(NucleoTransporte);
+        Remesero.PermitirExterno = Supervisor.PermitirExterno =
+            EsOtro(NucleoCorte) || EsOtro(NucleoAlzaEmpuje) || EsOtro(NucleoTransporte);
     }
-
-    // --- Personal y vehículo ---
-    private PersonalCampo? _operador;
-    public PersonalCampo? OperadorSeleccionado
-    {
-        get => _operador;
-        set => SetProperty(ref _operador, value);
-    }
-
-    private PersonalCampo? _tractorista;
-    public PersonalCampo? TractoristaSeleccionado
-    {
-        get => _tractorista;
-        set => SetProperty(ref _tractorista, value);
-    }
-
-    private PersonalCampo? _chofer;
-    public PersonalCampo? ChoferSeleccionado
-    {
-        get => _chofer;
-        set => SetProperty(ref _chofer, value);
-    }
-
-    private ActivoFlota? _vehiculo;
-    public ActivoFlota? VehiculoSeleccionado
-    {
-        get => _vehiculo;
-        set => SetProperty(ref _vehiculo, value);
-    }
-
-    private ActivoFlota? _remolque;
-    public ActivoFlota? RemolqueSeleccionado
-    {
-        get => _remolque;
-        set => SetProperty(ref _remolque, value);
-    }
-
-    private PersonalCampo? _remesero;
-    public PersonalCampo? RemeseroSeleccionado
-    {
-        get => _remesero;
-        set => SetProperty(ref _remesero, value);
-    }
-
-    public NucleoColaborador? NucleoCorte { get; set; }
-    public NucleoColaborador? NucleoAlzaEmpuje { get; set; }
 
     private bool _usaAlzadora;
     public bool UsaAlzadora
     {
         get => _usaAlzadora;
-        set
-        {
-            if (SetProperty(ref _usaAlzadora, value) && !value)
-                AlzadoraSeleccionada = null;
-        }
+        set => SetProperty(ref _usaAlzadora, value);
     }
-
-    private ActivoFlota? _alzadora;
-    public ActivoFlota? AlzadoraSeleccionada
-    {
-        get => _alzadora;
-        set => SetProperty(ref _alzadora, value);
-    }
-
-    public NucleoColaborador? NucleoTransporte { get; set; }
 
     private NucleoColaborador? SeleccionarNucleo(string codigo)
     {
@@ -308,26 +261,32 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
         set => SetProperty(ref _inicioCargaHora, value);
     }
 
-    private void CargarDesde(Remesa remesa)
+    private void CargarDesde(Remesa remesa, IReadOnlyList<ActivoFlota> activos)
     {
         FincaSeleccionada = Fincas.FirstOrDefault(f => f.Id == remesa.FincaId);
         LoteSeleccionado = Lotes.FirstOrDefault(l => l.Nombre == remesa.LoteNombre);
         TablonSeleccionado = Tablones.FirstOrDefault(t => t.Nombre == remesa.TablonNombre);
         TipoCosechaSeleccionado = remesa.TipoCosecha;
 
-        if (EsCosechaMecanizada)
+        OperadorCosechadora.Cargar(remesa.EmpleadoCosechadoraId, remesa.OperadorNombre);
+        OperadorTractor.Cargar(remesa.EmpleadoTractorId, remesa.TractoristaNombre);
+        OperadorAlzadora.Cargar(remesa.EmpleadoAlzadoraId, remesa.OperadorAlzadoraNombre);
+        Chofer.Cargar(remesa.EmpleadoChoferId, remesa.ChoferNombre);
+        Remesero.Cargar(remesa.EmpleadoRemeseroId, remesa.RemeseroNombre);
+        Supervisor.Cargar(remesa.EmpleadoSupervisorId, remesa.SupervisorNombre);
+        Cosechadora.Cargar(remesa.CosechadoraId, remesa.CosechadoraCodigo);
+        Tractor.Cargar(remesa.TractorId, remesa.TractorCodigo);
+        UsaAlzadora = remesa.AlzadoraId.HasValue || !string.IsNullOrWhiteSpace(remesa.AlzadoraCodigo);
+        Alzadora.Cargar(remesa.AlzadoraId, remesa.AlzadoraCodigo);
+        Vehiculo.Cargar(remesa.VehiculoId, remesa.VehiculoPlaca);
+        TipoVehiculoExterno = remesa.TipoVehiculo;
+
+        foreach (var asignado in remesa.Remolques.OrderBy(r => r.Posicion))
         {
-            OperadorSeleccionado = Operadores.FirstOrDefault(p => p.Id == remesa.OperadorId);
-            CosechadoraSeleccionada = Cosechadoras.FirstOrDefault(a => a.Id == remesa.CosechadoraId);
+            var id = Remolque.PermitirExterno && activos.Any(a => a.Id == asignado.ActivoId && a.EsDeTerceros)
+                ? null : asignado.ActivoId;
+            RemolquesAsignados.Add(new RemolqueRemesa { ActivoId = id, Placa = asignado.Placa });
         }
-        TractoristaSeleccionado = Tractoristas.FirstOrDefault(p => p.Id == remesa.TractoristaId);
-        TractorSeleccionado = Tractores.FirstOrDefault(a => a.Id == remesa.TractorId);
-        UsaAlzadora = remesa.AlzadoraId.HasValue;
-        AlzadoraSeleccionada = Alzadoras.FirstOrDefault(a => a.Id == remesa.AlzadoraId);
-        ChoferSeleccionado = Choferes.FirstOrDefault(p => p.Id == remesa.ChoferId);
-        VehiculoSeleccionado = Vehiculos.FirstOrDefault(v => v.Id == remesa.VehiculoId);
-        RemolqueSeleccionado = Remolques.FirstOrDefault(r => r.Id == remesa.RemolqueId);
-        RemeseroSeleccionado = Remeseros.FirstOrDefault(p => p.Id == remesa.RemeseroId);
 
         if (remesa.InicioCarga != default)
         {
@@ -338,33 +297,39 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
 
     protected override bool Validar(out string? error)
     {
-        if (EsCosechaMecanizada && CosechadoraSeleccionada is null)
+        if (EsCosechaMecanizada && !Cosechadora.Indicada)
         {
             error = "Seleccione la cosechadora de la remesa.";
             return false;
         }
 
-        if (TractorSeleccionado is null)
+        if (!Tractor.Indicada)
         {
             error = "Seleccione el tractor de la remesa.";
             return false;
         }
 
-        if (UsaAlzadora && AlzadoraSeleccionada is null)
+        if (UsaAlzadora && !Alzadora.Indicada)
         {
             error = "Seleccione la alzadora de la remesa.";
             return false;
         }
 
-        if (VehiculoSeleccionado is null)
+        if (!Vehiculo.Indicada)
         {
-            error = "Seleccione el chuto de la remesa.";
+            error = "Seleccione el chuto o camión rígido de la remesa.";
             return false;
         }
 
-        if (RemolqueSeleccionado is null)
+        if (new[] { OperadorCosechadora, OperadorTractor, OperadorAlzadora, Chofer, Remesero, Supervisor }
+            .Any(campo => campo.EsExterno && !campo.TieneTexto))
         {
-            error = "Seleccione el remolque de la remesa.";
+            error = "Escriba el nombre de cada persona marcada como externa.";
+            return false;
+        }
+        if (!Remolque.PermitirExterno && RemolquesAsignados.Any(r => r.ActivoId is null))
+        {
+            error = "Quite los remolques externos si el transporte lo presta nuestro núcleo.";
             return false;
         }
 
@@ -416,50 +381,38 @@ public sealed class RemesaEditorViewModel : CrudEditorViewModelBase<Remesa>
             remesa.LoteNombre = lote;
         }
         remesa.TipoCosecha = TipoCosechaSeleccionado;
-        remesa.CosechadoraId = EsCosechaMecanizada ? CosechadoraSeleccionada?.Id : null;
-        remesa.TractorId = TractorSeleccionado?.Id;
-        remesa.AlzadoraId = UsaAlzadora ? AlzadoraSeleccionada?.Id : null;
+        remesa.CosechadoraId = EsCosechaMecanizada ? Cosechadora.Id : null;
+        remesa.CosechadoraCodigo = EsCosechaMecanizada ? Cosechadora.Identificacion : null;
+        remesa.TractorId = Tractor.Id;
+        remesa.TractorCodigo = Tractor.Identificacion;
+        remesa.AlzadoraId = UsaAlzadora ? Alzadora.Id : null;
+        remesa.AlzadoraCodigo = UsaAlzadora ? Alzadora.Identificacion : null;
 
-        if (!EsCosechaMecanizada)
-        {
-            remesa.OperadorId = 0;
-            remesa.OperadorNombre = string.Empty;
-            remesa.OperadorNucleoCodigo = string.Empty;
-        }
-        else if (OperadorSeleccionado is { } operador)
-        {
-            remesa.OperadorId = operador.Id;
-            remesa.OperadorNombre = operador.Nombre;
-            remesa.OperadorNucleoCodigo = operador.NucleoCodigo;
-        }
+        remesa.EmpleadoCosechadoraId = EsCosechaMecanizada ? OperadorCosechadora.Id : null;
+        remesa.OperadorNombre = EsCosechaMecanizada ? OperadorCosechadora.Identificacion : string.Empty;
+        remesa.EmpleadoTractorId = OperadorTractor.Id;
+        remesa.TractoristaNombre = OperadorTractor.Identificacion;
+        remesa.EmpleadoAlzadoraId = UsaAlzadora ? OperadorAlzadora.Id : null;
+        remesa.OperadorAlzadoraNombre = UsaAlzadora ? OperadorAlzadora.Identificacion : string.Empty;
+        remesa.EmpleadoChoferId = Chofer.Id;
+        remesa.ChoferNombre = Chofer.Identificacion;
+        remesa.EmpleadoRemeseroId = Remesero.Id;
+        remesa.RemeseroNombre = Remesero.Identificacion;
+        remesa.EmpleadoSupervisorId = Supervisor.Id;
+        remesa.SupervisorNombre = Supervisor.Identificacion;
 
-        if (TractoristaSeleccionado is { } tractorista)
+        remesa.VehiculoId = Vehiculo.Id ?? 0;
+        remesa.TipoVehiculo = Vehiculo.EsExterno ? TipoVehiculoExterno : Vehiculo.Seleccion!.Tipo;
+        remesa.VehiculoPlaca = Vehiculo.EsExterno ? Vehiculo.Identificacion : Vehiculo.Seleccion!.Placa;
+        remesa.NucleoTransporteNombre = NucleoTransporte?.Nombre ?? string.Empty;
+        remesa.Remolques = RemolquesAsignados.Select((r, i) => new RemolqueRemesa
         {
-            remesa.TractoristaId = tractorista.Id;
-            remesa.TractoristaNombre = tractorista.Nombre;
-            remesa.TractoristaNucleoCodigo = tractorista.NucleoCodigo;
-        }
-
-        if (ChoferSeleccionado is { } chofer)
-        {
-            remesa.ChoferId = chofer.Id;
-            remesa.ChoferNombre = chofer.Nombre;
-        }
-
-        remesa.VehiculoId = VehiculoSeleccionado!.Id;
-        remesa.VehiculoPlaca = VehiculoSeleccionado.Placa;
-        remesa.RemolqueId = RemolqueSeleccionado!.Id;
-        remesa.RemolquePlaca = RemolqueSeleccionado.Placa;
-        remesa.OdometroInicioKm = _lecturas.Chuto;
+            ActivoId = r.ActivoId, Placa = r.Placa, Posicion = i + 1
+        }).ToList();
+        remesa.OdometroInicioKm = _lecturas.Vehiculo;
         remesa.HorometroInicioCosechadora = _lecturas.Cosechadora;
         remesa.HorometroInicioTractor = _lecturas.Tractor;
         remesa.HorometroInicioAlzadora = _lecturas.Alzadora;
-
-        if (RemeseroSeleccionado is { } remesero)
-        {
-            remesa.RemeseroId = remesero.Id;
-            remesa.RemeseroNombre = remesero.Nombre;
-        }
 
         remesa.NucleoCorteCodigo = NucleoCorte?.CodigoCam ?? string.Empty;
         remesa.NucleoAlzaEmpujeCodigo = NucleoAlzaEmpuje?.CodigoCam ?? string.Empty;

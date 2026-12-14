@@ -26,6 +26,25 @@ public class Organizacion : IEntidad<int>
     public string Nombre { get; set; } = string.Empty;
     public bool Activa { get; set; } = true;
 
+    public string RazonSocial { get; set; } = string.Empty;
+    public string Rif { get; set; } = string.Empty;
+    public string DireccionFiscal { get; set; } = string.Empty;
+    public string Telefono { get; set; } = string.Empty;
+
+    public string? ErrorDatosEmisor()
+    {
+        if (string.IsNullOrWhiteSpace(RazonSocial))
+            return "Falta la razón social del emisor.";
+        if (string.IsNullOrWhiteSpace(Rif))
+            return "Falta el RIF del emisor.";
+        if (Services.Rif.Error(Rif) is { } errorRif)
+            return errorRif;
+        if (string.IsNullOrWhiteSpace(DireccionFiscal))
+            return "Falta la dirección fiscal del emisor.";
+
+        return null;
+    }
+
     public string Etiqueta => $"{Codigo} · {Nombre}";
     public string EstadoTexto => Activa ? "Activa" : "Inactiva";
 

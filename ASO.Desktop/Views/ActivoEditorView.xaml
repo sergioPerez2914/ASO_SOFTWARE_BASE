@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="ASO.Desktop.Views.ActivoEditorView"
+<UserControl x:Class="ASO.Desktop.Views.ActivoEditorView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -37,7 +37,8 @@
         <controls:FormField Etiqueta="Tipo de activo">
           <ComboBox Style="{StaticResource FormComboBoxStyle}"
                     ItemsSource="{Binding Tipos}"
-                    SelectedItem="{Binding TipoSeleccionado}"
+                    DisplayMemberPath="TipoTexto" SelectedValuePath="Tipo"
+                    SelectedValue="{Binding TipoSeleccionado, Mode=TwoWay}"
                     IsEnabled="{Binding PuedeCambiarTipo}"
                     ToolTip="El tipo queda fijo después del alta" />
         </controls:FormField>
@@ -75,7 +76,7 @@
 
       <StackPanel Grid.Row="3" Grid.Column="0"
                   Visibility="{Binding MostrarLectura, Converter={StaticResource BoolToVis}}">
-        <controls:FormField Etiqueta="{Binding EtiquetaLectura}">
+        <controls:FormField Etiqueta="{Binding EtiquetaLectura}" Ayuda="{Binding ReferenciaLectura}">
           <TextBox Style="{StaticResource FormTextBoxStyle}"
                    Text="{Binding LecturaTexto, UpdateSourceTrigger=PropertyChanged}" />
         </controls:FormField>

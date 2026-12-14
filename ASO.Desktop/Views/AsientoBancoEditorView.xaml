@@ -17,6 +17,17 @@
                FontWeight="{StaticResource FwMedium}" Margin="0,8,0,0"
                Foreground="{DynamicResource TextPrimaryBrush}" />
 
+    <StackPanel Visibility="{Binding RequiereConfirmarMoneda, Converter={StaticResource BoolToVis}}">
+      <controls:FormField Etiqueta="Respaldo del importe original en USD">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="500"
+                 Text="{Binding RespaldoMoneda, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
+    </StackPanel>
+    <controls:FormField Etiqueta="Moneda del pago o cobro">
+      <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Monedas}"
+                SelectedItem="{Binding MonedaReal}" IsEnabled="{Binding PuedeCambiarFechaYMoneda}" />
+    </controls:FormField>
+
     <TextBlock Text="{Binding AvisoSinCuentas}" FontSize="{StaticResource FsBody}" TextWrapping="Wrap"
                Margin="0,12,0,0"
                Foreground="{DynamicResource DangerTextBrush}"
@@ -40,22 +51,36 @@
         <StackPanel Grid.Column="0">
           <controls:FormField Etiqueta="Fecha valor">
             <DatePicker Style="{StaticResource FormDatePickerStyle}"
-                        SelectedDate="{Binding Fecha}" />
+                        SelectedDate="{Binding Fecha}" IsEnabled="{Binding PuedeCambiarFechaYMoneda}" />
           </controls:FormField>
         </StackPanel>
 
         <StackPanel Grid.Column="2">
           <controls:FormField Etiqueta="Referencia">
             <TextBox Style="{StaticResource FormTextBoxStyle}"
+                     MaxLength="60"
                      Text="{Binding Referencia, UpdateSourceTrigger=PropertyChanged}"
                      ToolTip="Nº de transferencia, cheque o depósito" />
           </controls:FormField>
         </StackPanel>
       </Grid>
 
-      <TextBlock TextWrapping="Wrap" FontSize="{StaticResource FsCaption}" Margin="0,8,0,0"
-                 Foreground="{DynamicResource TextMutedBrush}"
-                 Text="La fecha valor es el día en que el dinero se movió, que no siempre es hoy. El movimiento queda en Finanzas · Banco y desde ahí se concilia contra el extracto." />
+    </StackPanel>
+    <TextBlock Text="{Binding TasaTexto}" TextWrapping="Wrap" Margin="0,8,0,0" />
+    <TextBlock Text="{Binding SugeridoTexto}" Margin="0,4,0,0" />
+    <controls:FormField Etiqueta="Importe real">
+      <TextBox Style="{StaticResource FormTextBoxStyle}" Text="{Binding MontoRealTexto, UpdateSourceTrigger=PropertyChanged}" />
+    </controls:FormField>
+    <controls:FormField Etiqueta="Comprobante (número o referencia)" Requerido="{Binding RequiereComprobante}">
+      <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="500"
+               Text="{Binding Comprobante, UpdateSourceTrigger=PropertyChanged}" />
+    </controls:FormField>
+    <StackPanel Visibility="{Binding HayDiferencia, Converter={StaticResource BoolToVis}}">
+      <TextBlock Text="{Binding DiferenciaTexto}" Foreground="{DynamicResource DangerTextBrush}" />
+      <controls:FormField Etiqueta="Motivo de la diferencia">
+        <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="250"
+                 Text="{Binding MotivoDiferencia, UpdateSourceTrigger=PropertyChanged}" />
+      </controls:FormField>
     </StackPanel>
   </StackPanel>
 </UserControl>

@@ -11,13 +11,18 @@ public class LoginViewModel : ViewModelBase
 {
     private readonly IAuthService _authService;
     private readonly ISesionActual _sesion;
+    private readonly TasaBcvService _tasas;
 
     public LoginViewModel() : this(DataSourceFactory.CrearAuth(), SesionActual.Instancia) { }
 
     public LoginViewModel(IAuthService authService, ISesionActual sesion)
+        : this(authService, sesion, DataSourceFactory.TasaBcv) { }
+
+    internal LoginViewModel(IAuthService authService, ISesionActual sesion, TasaBcvService tasas)
     {
         _authService = authService;
         _sesion = sesion;
+        _tasas = tasas;
     }
 
     private string _nombreUsuario = string.Empty;
@@ -126,6 +131,21 @@ public class LoginViewModel : ViewModelBase
         }
 
         MensajeError = string.Empty;
+        if (Ambito.OrganizacionId is { } organizacionId)
+            _ = ActualizarTasaBcvAsync(organizacionId);
+
         return true;
+    }
+
+    private async Task ActualizarTasaBcvAsync(int organizacionId)
+    {
+        try
+        {
+            await _tasas.ActualizarAsync(organizacionId);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+        }
     }
 }

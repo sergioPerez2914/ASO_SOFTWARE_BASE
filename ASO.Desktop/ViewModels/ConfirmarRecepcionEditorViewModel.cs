@@ -1,16 +1,14 @@
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
+using System.Windows.Input;
 using ASO.Desktop.Models;
+using ASO.Desktop.Services;
 
 namespace ASO.Desktop.ViewModels;
 
 /// <summary>
-/// Confirmar una recepción: decir quién recibió la mercancía y, si hay líneas de repuesto, dónde
-/// quedan en el almacén — es lo único de una línea que se corrige acá, porque es lo único que
-/// solo se sabe en este momento, con el repuesto físico enfrente. Todo lo demás (cantidad
-/// recibida, presentación de diésel) sigue siendo responsabilidad exclusiva de "Editar"
-/// (<see cref="RecepcionMercanciaEditorViewModel"/>). Si algo queda incompleto,
-/// <c>ComprasService.ConfirmarRecepcion</c> lo rechaza señalando que se corrija con "Editar".
+/// Confirma el responsable y los destinos físicos de la mercancía recibida.
 /// </summary>
 public sealed class ConfirmarRecepcionEditorViewModel : CrudEditorViewModelBase<RecepcionMercancia>
 {
@@ -22,7 +20,8 @@ public sealed class ConfirmarRecepcionEditorViewModel : CrudEditorViewModelBase<
     /// <see cref="ObtenerResultado"/>.</summary>
     private readonly List<int> _indicesLineasRepuesto;
 
-    public ConfirmarRecepcionEditorViewModel(RecepcionMercancia original, IReadOnlyList<Empleado> empleados)
+    public ConfirmarRecepcionEditorViewModel(RecepcionMercancia original, IReadOnlyList<Empleado> empleados,
+        IEnumerable<StockCombustible> saldos)
     {
         _original = original;
         Notas = original.Notas;
@@ -38,9 +37,21 @@ public sealed class ConfirmarRecepcionEditorViewModel : CrudEditorViewModelBase<
 
         _indicesLineasRepuesto = conIndice.Select(x => x.indice).ToList();
         LineasRepuesto = conIndice.Select(x => x.linea.Clonar()).ToList();
+
+        var depositos = saldos.Where(s => s.Activo && s.Producto == ProductoCombustible.Gasoil &&
+                s.Clase == ClaseStockCombustible.Deposito)
+            .OrderBy(s => s.Nombre).ToList();
+        Distribuciones = original.Lineas
+            .Select((linea, indice) => (linea, indice))
+            .Where(x => x.linea.EsDiesel && x.linea.ClaseDestinoGasoil == ClaseStockCombustible.Deposito &&
+                x.linea.CantidadRecibida > 0)
+            .Select(x => new DistribucionGasoilEditor(x.indice, x.linea.CantidadRecibida, depositos))
+            .ToList();
     }
 
     public List<RecepcionMercanciaLinea> LineasRepuesto { get; }
+    public IReadOnlyList<DistribucionGasoilEditor> Distribuciones { get; }
+    public bool HayDistribuciones => Distribuciones.Count > 0;
 
     /// <summary>Para no mostrar una sección vacía en recepciones que son solo combustible.</summary>
     public bool HayLineasRepuesto => LineasRepuesto.Count > 0;
@@ -87,6 +98,29 @@ public sealed class ConfirmarRecepcionEditorViewModel : CrudEditorViewModelBase<
                 : AvisoSinEmpleados;
             return false;
         }
+        if (Distribuciones.Any(d => d.Depositos.Count == 0))
+        {
+            error = "Crea un depósito de gasoil en Inventario → Combustible antes de confirmar la recepción a granel.";
+            return false;
+        }
+        foreach (var distribucion in Distribuciones)
+        {
+            if (!CombustibleService.DistribucionValida(distribucion.Recibidos, distribucion.ObtenerDestinos()))
+            {
+                error = $"Línea {distribucion.Indice + 1}: distribuye los {distribucion.Recibidos:N2} L entre depósitos distintos.";
+                return false;
+            }
+        }
+        var asignados = Distribuciones.SelectMany(d => d.Filas).GroupBy(f => f.Deposito!.Id);
+        foreach (var grupo in asignados)
+        {
+            var deposito = grupo.First().Deposito!;
+            if (deposito.ExistenciaL + grupo.Sum(f => f.Litros) > deposito.CapacidadL)
+            {
+                error = $"{deposito.NombreVisible} tiene {deposito.EspacioTexto.ToLowerInvariant()}. Reparte los litros entre otros depósitos.";
+                return false;
+            }
+        }
 
         error = null;
         return true;
@@ -99,7 +133,42 @@ public sealed class ConfirmarRecepcionEditorViewModel : CrudEditorViewModelBase<
 
         for (var i = 0; i < _indicesLineasRepuesto.Count; i++)
             recepcion.Lineas[_indicesLineasRepuesto[i]].UbicacionArticulo = LineasRepuesto[i].UbicacionArticulo;
+        foreach (var distribucion in Distribuciones)
+            recepcion.Lineas[distribucion.Indice].DestinosCombustible = distribucion.ObtenerDestinos();
 
         return recepcion;
     }
+}
+
+public sealed class DistribucionGasoilEditor
+{
+    public DistribucionGasoilEditor(int indice, decimal recibidos, IReadOnlyList<StockCombustible> depositos)
+    {
+        Indice = indice;
+        Recibidos = recibidos;
+        Depositos = depositos;
+        Filas.Add(new FilaDistribucionGasoil { LitrosTexto = recibidos.ToString("0.##") });
+        AgregarCommand = new RelayCommand(() => Filas.Add(new FilaDistribucionGasoil()),
+            () => Filas.Count < Depositos.Count);
+        QuitarCommand = new RelayCommand<FilaDistribucionGasoil>(fila => Filas.Remove(fila!),
+            fila => fila is not null && Filas.Count > 1);
+    }
+
+    public int Indice { get; }
+    public decimal Recibidos { get; }
+    public string Titulo => $"Línea {Indice + 1} · {Recibidos:N2} L recibidos";
+    public IReadOnlyList<StockCombustible> Depositos { get; }
+    public ObservableCollection<FilaDistribucionGasoil> Filas { get; } = [];
+    public ICommand AgregarCommand { get; }
+    public ICommand QuitarCommand { get; }
+
+    public List<DestinoRecepcionCombustible> ObtenerDestinos() =>
+        Filas.Select(f => new DestinoRecepcionCombustible(f.Deposito?.Id ?? 0, f.Litros)).ToList();
+}
+
+public sealed class FilaDistribucionGasoil
+{
+    public StockCombustible? Deposito { get; set; }
+    public string LitrosTexto { get; set; } = string.Empty;
+    public decimal Litros => decimal.TryParse(LitrosTexto, out var litros) ? litros : 0m;
 }

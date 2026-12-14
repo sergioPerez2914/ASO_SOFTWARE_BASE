@@ -36,7 +36,8 @@ public sealed class SqlLecturaTelemetriaDataSource : ILecturaTelemetriaDataSourc
                 if (activo is null || !activo.TieneInstrumento || activo.EsTransporte != lectura.EsTransporte)
                     throw new InvalidOperationException("El activo ya no está disponible con esa unidad de lectura.");
 
-                throw new InvalidOperationException($"La lectura debe ser igual o mayor que la actual ({activo.UsoTexto}).");
+                throw new InvalidOperationException(LecturaInstrumento.ErrorRegistro(activo, lectura.Valor)
+                    ?? $"La lectura cambió durante el guardado. {LecturaInstrumento.Referencia(activo)}");
             }
 
             db.LecturasTelemetria.Add(lectura);

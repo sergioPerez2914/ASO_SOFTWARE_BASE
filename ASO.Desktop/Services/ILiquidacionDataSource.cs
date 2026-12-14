@@ -8,4 +8,5 @@ namespace ASO.Desktop.Services;
 /// </summary>
 public interface ILiquidacionDataSource : ICrudDataSource<Liquidacion, int>
 {
+    Liquidacion AgregarParaEmpleado(Liquidacion liquidacion, Empleado empleado);
 }

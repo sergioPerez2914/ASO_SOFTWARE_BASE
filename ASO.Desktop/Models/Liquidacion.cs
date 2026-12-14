@@ -18,7 +18,7 @@ public enum EstadoLiquidacion
 
 /// <summary>
 /// A quién se le liquida: al núcleo (por las toneladas que cortó, alzó o transportó) o al
-/// empleado del centro (por las horas trabajadas).
+/// empleado del centro (sueldo fijo o toneladas trabajadas).
 /// </summary>
 public enum SujetoLiquidacion
 {
@@ -31,7 +31,10 @@ public enum OrigenLinea
 {
     Destajo,
     Horas,
-    Concepto
+    Concepto,
+    Sueldo,
+    Toneladas,
+    ExtraMantenimiento
 }
 
 /// <summary>
@@ -47,7 +50,14 @@ public class Liquidacion : IEntidad<int>, IDeOrganizacion
     /// <summary>Nucleo (organizacion) duenno de la fila; lo estampa AsoDbContext.SaveChanges.</summary>
     public int OrganizacionId { get; set; }
 
+    public Moneda? MonedaImporte { get; set; }
+    public decimal? TasaBcvReferencia { get; set; }
+    public DateOnly? FechaBcvReferencia { get; set; }
+
     public int Id { get; set; }
+
+    public TipoNomina? TipoNominaEmpleado { get; set; }
+    public FrecuenciaNomina? FrecuenciaEmpleado { get; set; }
 
     public SujetoLiquidacion SujetoTipo { get; set; }
 
@@ -80,11 +90,16 @@ public class Liquidacion : IEntidad<int>, IDeOrganizacion
 
     public decimal Neto => TotalDevengos - TotalDeducciones;
 
-    public string NetoTexto => Neto.ToString("N2");
+    public string NetoTexto => Dinero.ConReferencia(Neto, MonedaImporte, TasaBcvReferencia, FechaBcvReferencia);
 
     public string PeriodoTexto => $"{PeriodoDesde:dd/MM/yyyy} – {PeriodoHasta:dd/MM/yyyy}";
 
-    public string SujetoTipoTexto => SujetoTipo == SujetoLiquidacion.Nucleo ? "Núcleo" : "Empleado";
+    public string SujetoTipoTexto => SujetoTipo == SujetoLiquidacion.Nucleo ? "Núcleo" : TipoNominaEmpleado switch
+    {
+        TipoNomina.Regular => "Nómina Regular",
+        TipoNomina.Temporal => "Nómina Temporal",
+        _ => "Empleado"
+    };
 
     public string SujetoTexto => string.IsNullOrWhiteSpace(SujetoCodigo)
         ? SujetoNombre
@@ -124,6 +139,9 @@ public class LiquidacionLinea
     public string UnidadTexto { get; set; } = string.Empty;   // "t", "h", "—"
 
     public decimal? TarifaMonto { get; set; }
+    public int? RemesaId { get; set; }
+    public int? MantenimientoId { get; set; }
+    public decimal? Kilometros { get; set; }
     public decimal Monto { get; set; }
 
     public bool EsDeduccion { get; set; }
@@ -132,12 +150,15 @@ public class LiquidacionLinea
     {
         OrigenLinea.Destajo => "Destajo",
         OrigenLinea.Horas => "Horas",
+        OrigenLinea.Sueldo => "Sueldo fijo",
+        OrigenLinea.Toneladas => "Toneladas",
+        OrigenLinea.ExtraMantenimiento => "Extra de mantenimiento",
         _ => "Concepto"
     };
 
     public string CantidadTexto => Cantidad == 0 ? "—" : $"{Cantidad:N2} {UnidadTexto}".Trim();
 
-    public string TarifaTexto => TarifaMonto is { } tarifa ? tarifa.ToString("N2") : "—";
+    public string TarifaTexto => TarifaMonto is { } tarifa ? tarifa.ToString(Origen == OrigenLinea.Toneladas ? "0.00####" : "N2") : "—";
 
     public string MontoTexto => EsDeduccion ? $"-{Monto:N2}" : Monto.ToString("N2");
 

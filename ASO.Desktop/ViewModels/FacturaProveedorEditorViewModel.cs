@@ -40,6 +40,12 @@ public sealed class FacturaProveedorEditorViewModel : CrudEditorViewModelBase<Fa
     public override double AnchoEditor => Ancho.Estandar;
 
     public IReadOnlyList<Proveedor> Proveedores { get; }
+    private Moneda? MonedaImporte => _original.Id == 0 ? Moneda.USD : _original.MonedaImporte;
+    public bool ImporteHistorico => _original.Id != 0 && MonedaImporte != Moneda.USD;
+    public string EtiquetaMonto => ImporteHistorico ? "Monto original" : "Monto (USD)";
+    private TasaBcvDia? _tasa;
+    public string ReferenciaTexto => decimal.TryParse(Monto, out var importe)
+        ? Dinero.ConReferencia(importe, MonedaImporte, _tasa?.Valor, _tasa?.Fecha) : string.Empty;
 
     private Proveedor? _proveedorSeleccionado;
     public Proveedor? ProveedorSeleccionado
@@ -66,7 +72,12 @@ public sealed class FacturaProveedorEditorViewModel : CrudEditorViewModelBase<Fa
     public DateTime FechaEmision
     {
         get => _fechaEmision;
-        set => SetProperty(ref _fechaEmision, value);
+        set
+        {
+            _tasa = ReferenciaMonetaria.DeFecha(value);
+            if (SetProperty(ref _fechaEmision, value))
+                OnPropertyChanged(nameof(ReferenciaTexto));
+        }
     }
 
     private DateTime _fechaVencimiento = DateTime.Today.AddDays(30);
@@ -80,7 +91,7 @@ public sealed class FacturaProveedorEditorViewModel : CrudEditorViewModelBase<Fa
     public string Monto
     {
         get => _monto;
-        set => SetProperty(ref _monto, value);
+        set { if (SetProperty(ref _monto, value)) OnPropertyChanged(nameof(ReferenciaTexto)); }
     }
 
     protected override bool Validar(out string? error)
@@ -106,7 +117,15 @@ public sealed class FacturaProveedorEditorViewModel : CrudEditorViewModelBase<Fa
         factura.Descripcion = Descripcion.Trim();
         factura.FechaEmision = FechaEmision;
         factura.FechaVencimiento = FechaVencimiento;
-        factura.Monto = decimal.TryParse(Monto, out var monto) ? monto : 0m;
+        if (!ImporteHistorico)
+            factura.Monto = decimal.TryParse(Monto, out var monto) ? monto : 0m;
+        factura.MonedaImporte = MonedaImporte;
+        if (factura.Id == 0 || factura.FechaEmision.Date != _original.FechaEmision.Date ||
+            factura.MonedaImporte != _original.MonedaImporte || factura.TasaBcvReferencia is null)
+        {
+            factura.TasaBcvReferencia = _tasa?.Valor;
+            factura.FechaBcvReferencia = _tasa?.Fecha;
+        }
 
         return factura;
     }

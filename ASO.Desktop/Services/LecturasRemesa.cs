@@ -2,18 +2,18 @@ using ASO.Desktop.Models;
 
 namespace ASO.Desktop.Services;
 
-public readonly record struct LecturasRemesa(decimal? Chuto, decimal? Cosechadora, decimal? Tractor, decimal? Alzadora,
-    decimal? OdometroInicialHistorico = null)
+public readonly record struct LecturasRemesa(decimal? Vehiculo, decimal? Cosechadora, decimal? Tractor, decimal? Alzadora)
 {
-    public static IReadOnlyList<TipoActivo> Tipos { get; } =
-        [TipoActivo.Cosechadora, TipoActivo.Tractor, TipoActivo.Alzadora, TipoActivo.Chuto];
+    public static TipoActivo[] TiposDe(Remesa remesa) =>
+        [TipoActivo.Cosechadora, TipoActivo.Tractor, TipoActivo.Alzadora, remesa.TipoVehiculo];
 
     public static int? ActivoAsignado(Remesa remesa, TipoActivo tipo) => tipo switch
     {
         TipoActivo.Cosechadora => remesa.TipoCosecha == TipoCosecha.Mecanizada ? remesa.CosechadoraId : null,
         TipoActivo.Tractor => remesa.TractorId,
         TipoActivo.Alzadora => remesa.AlzadoraId,
-        TipoActivo.Chuto => remesa.VehiculoId > 0 ? remesa.VehiculoId : null,
+        TipoActivo.Chuto or TipoActivo.CamionRigido => remesa.TipoVehiculo == tipo && remesa.VehiculoId > 0
+            ? remesa.VehiculoId : null,
         _ => null
     };
 
@@ -23,7 +23,7 @@ public readonly record struct LecturasRemesa(decimal? Chuto, decimal? Cosechador
         {
             TipoActivo.Cosechadora => ServiciosPropios.Corte,
             TipoActivo.Tractor or TipoActivo.Alzadora => ServiciosPropios.AlzaEmpuje,
-            TipoActivo.Chuto => ServiciosPropios.Transporte,
+            TipoActivo.Chuto or TipoActivo.CamionRigido => ServiciosPropios.Transporte,
             _ => ServiciosPropios.Ninguno
         };
         return (servicios & servicio) != 0 ? ActivoAsignado(remesa, tipo) : null;
@@ -34,67 +34,44 @@ public readonly record struct LecturasRemesa(decimal? Chuto, decimal? Cosechador
 
     public decimal? De(TipoActivo tipo) => tipo switch
     {
-        TipoActivo.Chuto => Chuto,
+        TipoActivo.Chuto or TipoActivo.CamionRigido => Vehiculo,
         TipoActivo.Cosechadora => Cosechadora,
         TipoActivo.Tractor => Tractor,
         TipoActivo.Alzadora => Alzadora,
         _ => null
     };
 
-    public static decimal? UltimaRegistrada(ActivoFlota unidad) =>
-        unidad.Tipo == TipoActivo.Chuto ? unidad.OdometroKm : unidad.HorometroHoras;
-
-    public static string? ErrorUltimaRegistrada(ActivoFlota unidad, decimal? lectura, bool finales)
-    {
-        if (UltimaRegistrada(unidad) is not { } ultima || lectura is not { } valor || valor >= ultima)
-            return null;
-
-        var esChuto = unidad.Tipo == TipoActivo.Chuto;
-        var instrumento = esChuto ? "odómetro" : "horómetro";
-        var medida = esChuto ? "km" : "h";
-        var momento = finales ? "final" : "inicial";
-        return $"El {instrumento} {momento} de {unidad.Etiqueta} debe ser igual o mayor que la última lectura registrada ({ultima:0.##} {medida}).";
-    }
-
-    public string? Error(Remesa remesa, ServiciosPropios servicios, bool finales)
+    public string? Error(Remesa remesa, ServiciosPropios servicios, bool finales, LecturasRemesa inicialesFaltantes = default)
     {
         var iniciales = InicialesDe(remesa);
-        foreach (var tipo in Tipos)
+        foreach (var tipo in TiposDe(remesa))
         {
             var valor = De(tipo);
-            var nombre = tipo.ToString().ToLowerInvariant();
+            var inicialCapturada = inicialesFaltantes.De(tipo);
+            var nombre = tipo == TipoActivo.CamionRigido ? "Camión rígido" : tipo.ToString();
             if (ActivoElegible(remesa, servicios, tipo) is null)
             {
-                if (valor.HasValue)
+                if (valor.HasValue || inicialCapturada.HasValue)
                     return $"La remesa no admite una lectura de {nombre} para los servicios asignados.";
                 continue;
             }
 
-            var instrumento = tipo == TipoActivo.Chuto ? "odómetro" : "horómetro";
+            var odometro = ActivoFlota.EsVehiculoMotorizado(tipo);
+            var instrumento = odometro ? "odómetro" : "horómetro";
             var momento = finales ? "final" : "inicial";
-            if (valor is not { } lectura || !OdometroRemesa.EsValido(lectura))
-                return $"Indique un {instrumento} {momento} válido para {nombre}, no negativo y con hasta dos decimales.";
-            if (!finales)
-                continue;
+            if (valor is not { } lectura || !LecturaInstrumento.EsValida(lectura))
+                return $"Indique el {instrumento} {momento} de {nombre}, no negativo y con hasta dos decimales.";
 
-            var inicial = iniciales.De(tipo);
-            if (tipo == TipoActivo.Chuto)
-            {
-                if ((inicial ?? OdometroInicialHistorico) is not { } odometroInicial)
-                    return "Indique el odómetro inicial del chuto.";
-                if (OdometroRemesa.ErrorRecorrido(odometroInicial, lectura) is { } error)
-                    return error;
-            }
-            else if (lectura < inicial)
-            {
-                return $"El horómetro final de {nombre} debe ser igual o mayor que el inicial ({inicial:0.##} h).";
-            }
+            var inicialGuardada = iniciales.De(tipo);
+            if (inicialCapturada.HasValue && (!finales || inicialGuardada.HasValue))
+                return $"El {instrumento} inicial de {nombre} ya está definido para esta operación.";
+            if (finales &&
+                LecturaInstrumento.ErrorFinal(inicialGuardada ?? inicialCapturada, lectura, odometro, nombre) is { } error)
+                return error;
         }
 
-        return OdometroInicialHistorico.HasValue &&
-            (!finales || remesa.OdometroInicioKm.HasValue ||
-                ActivoElegible(remesa, servicios, TipoActivo.Chuto) is null)
-            ? "La remesa no admite una lectura inicial de odómetro en la recepción."
-            : null;
+        return null;
     }
 }
+
+public readonly record struct LecturasRecepcion(LecturasRemesa Finales, LecturasRemesa InicialesFaltantes);

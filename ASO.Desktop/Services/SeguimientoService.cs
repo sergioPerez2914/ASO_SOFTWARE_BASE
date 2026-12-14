@@ -132,7 +132,7 @@ public sealed class SeguimientoService
         if (remesa.InicioCarga != default)
             yield return Crear(remesa.Id, TipoEventoOperacion.InicioCarga, remesa.InicioCarga,
                 $"Comienza la carga en {remesa.UbicacionTexto} (cosecha {remesa.TipoCosechaTexto.ToLowerInvariant()}). " +
-                $"Operador {remesa.OperadorNombre}, tractorista {remesa.TractoristaNombre}.");
+                $"Operador {remesa.OperadorNombre}, operador asignado al tractor {remesa.TractoristaNombre}.");
 
         if (remesa.FinCarga != default)
             yield return Crear(remesa.Id, TipoEventoOperacion.FinCarga, remesa.FinCarga,
@@ -359,7 +359,9 @@ public sealed class SeguimientoService
             case TipoEventoOperacion.FinCarga:
                 yield return new DatoEvento("Tipo de cosecha", remesa.TipoCosechaTexto);
                 yield return new DatoEvento("Operador", remesa.OperadorNombre);
-                yield return new DatoEvento("Tractorista", remesa.TractoristaNombre);
+                yield return new DatoEvento("Operador asignado al tractor", remesa.TractoristaNombre);
+                if (!string.IsNullOrWhiteSpace(remesa.OperadorAlzadoraNombre))
+                    yield return new DatoEvento("Operador asignado a la alzadora", remesa.OperadorAlzadoraNombre);
                 yield return new DatoEvento("Chofer", remesa.ChoferNombre);
                 yield return new DatoEvento("Transporte", remesa.PlacasTransporteTexto);
                 if (remesa.InicioCarga != default)

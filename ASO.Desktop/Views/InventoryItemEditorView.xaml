@@ -8,97 +8,63 @@
              d:DesignWidth="420">
 
   <StackPanel>
+    <controls:FormField Etiqueta="Foto (opcional)">
+      <StackPanel>
+        <Image Source="{Binding Foto.Imagen}" MaxHeight="160" Stretch="Uniform" HorizontalAlignment="Left" />
+        <WrapPanel Margin="0,8,0,0">
+          <Button Content="Adjuntar o reemplazar" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding Foto.AdjuntarCommand}" />
+          <Button Content="Quitar foto" Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0" Command="{Binding Foto.QuitarCommand}" />
+        </WrapPanel>
+      </StackPanel>
+    </controls:FormField>
+    <controls:FormField Etiqueta="Código">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Generar" Style="{StaticResource SecondaryButtonStyle}"
+                Margin="8,0,0,0" Command="{Binding GenerarCodigoCommand}"
+                Visibility="{Binding EsNuevo, Converter={StaticResource BoolToVis}}" />
+        <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="30" IsReadOnly="{Binding CodigoBloqueado}"
+                 Text="{Binding Codigo, UpdateSourceTrigger=PropertyChanged}" />
+      </DockPanel>
+    </controls:FormField>
+    <controls:FormField Etiqueta="Descripción" Requerido="True">
+      <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="150" Text="{Binding Descripcion, UpdateSourceTrigger=PropertyChanged}" />
+    </controls:FormField>
+    <controls:FormField Etiqueta="Detalle (opcional)">
+      <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="500" AcceptsReturn="True" MinLines="2"
+               TextWrapping="Wrap" Text="{Binding Detalle, UpdateSourceTrigger=PropertyChanged}" />
+    </controls:FormField>
     <Grid>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="12" />
-        <ColumnDefinition Width="2*" />
-      </Grid.ColumnDefinitions>
-
-      <StackPanel Grid.Column="0">
-        <controls:FormField Etiqueta="Código">
-          <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   IsReadOnly="{Binding CodigoBloqueado}"
-                   Text="{Binding Codigo, UpdateSourceTrigger=PropertyChanged}" />
-        </controls:FormField>
-      </StackPanel>
-
-      <StackPanel Grid.Column="2">
-        <controls:FormField Etiqueta="Nombre">
-          <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   Text="{Binding Nombre, UpdateSourceTrigger=PropertyChanged}" />
-        </controls:FormField>
-      </StackPanel>
-    </Grid>
-
-    <Grid>
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="12" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
-
-      <StackPanel Grid.Column="0">
-        <controls:FormField Etiqueta="Categoría">
-          <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   Text="{Binding Categoria, UpdateSourceTrigger=PropertyChanged}" />
+      <StackPanel>
+        <controls:FormField Etiqueta="Categoría" Requerido="True">
+          <ComboBox Style="{StaticResource FormComboBoxStyle}" ItemsSource="{Binding Categorias}"
+                    SelectedItem="{Binding Categoria, Mode=TwoWay}" />
         </controls:FormField>
-      </StackPanel>
-
-      <StackPanel Grid.Column="2">
         <controls:FormField Etiqueta="Ubicación">
-          <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   Text="{Binding Ubicacion, UpdateSourceTrigger=PropertyChanged}" />
+          <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="50" Text="{Binding Ubicacion, UpdateSourceTrigger=PropertyChanged}" />
         </controls:FormField>
       </StackPanel>
-    </Grid>
-
-    <Grid>
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="12" />
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="12" />
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="12" />
-        <ColumnDefinition Width="*" />
-      </Grid.ColumnDefinitions>
-
-      <StackPanel Grid.Column="0">
-        <controls:FormField Etiqueta="Unidad">
-          <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   Text="{Binding Unidad, UpdateSourceTrigger=PropertyChanged}" />
-        </controls:FormField>
-      </StackPanel>
-
       <StackPanel Grid.Column="2">
-        <controls:FormField Etiqueta="Existencia">
-          <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   Text="{Binding StockActual, UpdateSourceTrigger=PropertyChanged}" />
+        <controls:FormField Etiqueta="Unidad">
+          <ComboBox Style="{StaticResource FormComboBoxStyle}" IsEditable="True" IsTextSearchEnabled="False"
+                    ItemsSource="{Binding Unidades}" Text="{Binding Unidad, UpdateSourceTrigger=PropertyChanged}" />
         </controls:FormField>
-      </StackPanel>
-
-      <StackPanel Grid.Column="4">
-        <controls:FormField Etiqueta="Mínimo">
-          <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   Text="{Binding StockMinimo, UpdateSourceTrigger=PropertyChanged}" />
-        </controls:FormField>
-      </StackPanel>
-
-      <StackPanel Grid.Column="6">
-        <controls:FormField Etiqueta="Costo unitario (USD)">
-          <TextBox Style="{StaticResource FormTextBoxStyle}"
-                   Text="{Binding CostoUnitario, UpdateSourceTrigger=PropertyChanged}" />
+        <controls:FormField Etiqueta="Existencia mínima">
+          <TextBox Style="{StaticResource FormTextBoxStyle}" Text="{Binding StockMinimo, UpdateSourceTrigger=PropertyChanged}" />
         </controls:FormField>
       </StackPanel>
     </Grid>
-
-    <TextBlock Text="El costo unitario y el valor de la existencia se manejan en dólares (USD)."
-               FontSize="{StaticResource FsCaption}" TextWrapping="Wrap"
-               Foreground="{DynamicResource TextMutedBrush}" Margin="0,8,0,0" />
-
-    <TextBlock Text="Al bajar de la existencia mínima el artículo aparece como «Stock bajo» en el almacén y en el resumen del módulo."
-               FontSize="{StaticResource FsCaption}" TextWrapping="Wrap"
-               Foreground="{DynamicResource TextMutedBrush}" Margin="0,8,0,0" />
+    <controls:FormField Etiqueta="Notas">
+      <TextBox Style="{StaticResource FormTextBoxStyle}" MaxLength="500" AcceptsReturn="True" MinLines="2"
+               TextWrapping="Wrap" Text="{Binding Notas, UpdateSourceTrigger=PropertyChanged}" />
+    </controls:FormField>
+    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+      <TextBlock Text="{Binding ExistenciaTexto, StringFormat='Existencia {0}'}" Margin="0,0,16,0" />
+      <TextBlock Text="{Binding UltimoCostoTexto, StringFormat='Último costo unitario {0}'}" />
+    </StackPanel>
   </StackPanel>
 </UserControl>
